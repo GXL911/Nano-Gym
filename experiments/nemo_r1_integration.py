@@ -105,6 +105,16 @@ async def experiment(output):
     head = subprocess.check_output(['git', '-C', str(upstream), 'rev-parse', 'HEAD'], text=True).strip()
     if head != COMMIT:
         raise ValueError(f'upstream HEAD differs: {head}')
+    for relative in ['uv.lock','pyproject.toml','nemo_gym/rollout_collection.py',
+                     'nemo_gym/rollout_observability.py','nemo_gym/rollout_health.py',
+                     'nemo_gym/base_responses_api_agent.py','nemo_gym/base_responses_api_model.py',
+                     'nemo_gym/base_environment_server.py','nemo_gym/server_utils.py',
+                     'responses_api_agents/simple_agent/app.py',
+                     'resources_servers/example_single_tool_call/app.py',
+                     'environment_servers/single_agent_turn/app.py']:
+        target = output/'upstream-sources'/relative
+        target.parent.mkdir(parents=True,exist_ok=True)
+        target.write_bytes((upstream/relative).read_bytes())
     save(output/'environment.json', {
         'commit': head, 'python': sys.version, 'platform': platform.platform(),
         'upstream_path': str(upstream), 'runner_sha256': hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),

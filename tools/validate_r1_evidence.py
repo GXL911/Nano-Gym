@@ -20,6 +20,7 @@ def validate(root: Path) -> dict:
         assert hashlib.sha256(path.read_bytes()).hexdigest() == digest, name
     environment, summary = load("environment.json"), load("summary.json")
     assert environment["commit"] == summary["upstream_commit"] == COMMIT
+    assert hashlib.sha256((root / "upstream-sources/uv.lock").read_bytes()).hexdigest() == environment["lock_sha256"]
     assert environment["upstream_git_status"] == "", "tracked upstream source changed"
     versions = {x["name"].lower(): x["version"] for x in environment["dependencies"]}
     assert versions["nemo-gym"] == "0.7.0" and versions["openai"] == "2.44.0"
