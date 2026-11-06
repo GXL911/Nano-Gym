@@ -34,7 +34,16 @@ The P0 dataclasses remain unchanged. These decisions turn the existing Architect
 | ADR-026: external cancellation stays cancellation | Attempt Close, propagate CancelledError, do not write a fabricated completion receipt. Tests capture the partial Journal and classify completeness as unobserved. | seven cancellation phase/failure combinations plus cleanup-audit-error cases |
 | ADR-027: record configured limits | episode_start records call budgets and optional timeout values. They are not added to model History. | independent matrix counters and logged-limit assertions |
 
-## Limits retained for P4–P5
+## P4 implementation decisions
+
+| Decision | Behavior and reason | Evidence / source |
+|---|---|---|
+| ADR-028: action-based weather task | weather_execution_v1 grades a real target lookup with the fixed result; observed tool/target intent is diagnostic. Correct final text alone does not satisfy the action task. | fixed NeMo example/fixture contrast and P4 controls |
+| ADR-029: receipt bridge without core changes | Environment owns frozen success receipts; returned receipt_id explicitly connects authority to existing execution/observation result fields. No ToolCall ID parameter or Runtime business branch was added. | receipt-join test; zero core diff from 5d0c631 |
+| ADR-030: isolated data and action state | Each seed gets a new weather table and ledger; successful receipts must be unique, belong to the Episode and match fixed data. Invalid readable invariants score zero; unreadable authority/spec errors are masked. | foreign, duplicate, corrupt and missing-ledger controls |
+| ADR-031: completed action vs result delivery | A completed lookup can retain a score after return timeout; this does not grade delivery or final answer quality. P5 must explicitly choose authority snapshots if it promises independent re-verification. | late-return timeout and projection-loss controls |
+
+## Limits retained for P5
 
 History remains diagnostic data; verdicts come from recorded events and the derived view. Journal append/snapshot cut mutable aliases but provide no security sandbox or durable integrity guarantee. Seed owns cleanup before a failed seed return; Runner attempts to close successfully returned states. Cancellation and audit-write fault boundaries are documented in P3_RELIABILITY.md; repeated cancellation, hard deadlines, remote recovery and crash-safe storage are not promised.
 
