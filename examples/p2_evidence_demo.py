@@ -4,7 +4,7 @@ from copy import deepcopy
 from dataclasses import asdict
 import json
 
-from nano_gym.contracts import ModelDecision, ToolCall
+from nano_gym.contracts import EpisodeKey, ModelDecision, ToolCall
 from nano_gym.engine import EpisodeRunner
 from nano_gym.environments.order_fulfillment import OrderEnvironment, OrderVerifier, order_task
 from nano_gym.health import HealthChecker
@@ -26,7 +26,8 @@ async def execute(raw: str, shipment: bool = False) -> dict:
     if shipment:
         calls += (ToolCall("t2", "ship_order", raw),)
     model = ScriptedModel([ModelDecision("m1", calls), ModelDecision("m2", final_text="done")])
-    result = await EpisodeRunner(env, OrderVerifier()).run_detailed(order_task(), model)
+    key = EpisodeKey("p2-demo", "orders", "O-101", "shipment" if shipment else "invalid-json")
+    result = await EpisodeRunner(env, OrderVerifier()).run_detailed(order_task(key), model)
     damaged = deepcopy(result.record.trajectory)
     damaged["tool_calls"].clear()
     damaged["gaps"].clear()  # The checker must not depend on projector self-reporting.
