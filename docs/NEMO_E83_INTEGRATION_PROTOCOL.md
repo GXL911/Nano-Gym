@@ -2,6 +2,8 @@
 
 日期：2026-11-07。状态：计划，尚未执行；暂记 R1。不得把以下预期写成实测结果。
 
+执行回执：本协议已由 Actions run 42294578842 的六例验证，结果见 R1_ACTIONS_RESULTS.md。以下预期与判决规则保留，不能以实际结果倒改预期；新实验不认证历史 E8.3。
+
 ## 固定问题
 
 固定 NeMo commit 1f8afc71d45fac14872d86fe300374afa2001e7a：非法 JSON 的失败事实能否从真实 SimpleAgent 执行器，经指定 /run 路径和正式 collector，进入 canonical trajectory 或留下可对应的 Gap？若没有，第一个缺失边界是什么？

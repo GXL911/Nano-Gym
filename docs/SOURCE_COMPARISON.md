@@ -2,6 +2,8 @@
 
 日期：2026-11-07。主参照为 NeMo Gym v0.7.0，固定 commit `1f8afc71d45fac14872d86fe300374afa2001e7a`。本项目提供机制教学实现，不兼容其 JSON/API，也不复刻分布式服务架构。
 
+后续状态：R1 已在 Actions 完成六例真实组件 HTTP 集成验证，并将 artifact 下载到 Windows 回读，见 [R1_ACTIONS_RESULTS.md](R1_ACTIONS_RESULTS.md)。以下第 1–4 节保留 P5 当时的源码/隔离探针证据；其中“未安装完整包、未运行真实服务”的说明只指那个早期阶段。
+
 ## 1. 本次材料与证据层次
 
 重新读取了以下固定源码：simple_agent/app.py、example_single_tool_call/app.py、rollout_collection.py、episode_types.py、rollout_observability.py、base_resources_server.py、rollout_health.py、single_agent_turn/app.py 和 pyproject.toml。此前官方说明与测试阅读的逐项映射保留在 SOURCE_AUDIT_P1_P2.md。

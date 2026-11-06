@@ -1,5 +1,11 @@
 # Changelog
 
+## After the 0.1.0 teaching freeze — CI evidence
+
+- Windows/Ubuntu teaching matrix now uploads JUnit, persisted Episodes and ordinary-wheel installation records; two wire-recorder controls bring the current test suite to 427.
+- Separate fixed NeMo R1 Actions job runs six real-component loopback cases, preserves raw evidence/source/lock and supports Windows artifact validation.
+- Actual path-dependent tool-record findings, original Health warnings and experiment limits are recorded in docs/R1_ACTIONS_RESULTS.md. Tag v0.1.0 remains the immutable 425-test teaching checkpoint.
+
 ## 0.1.0 — 2026-11-07
 
 Teaching release integrating P0–P5. No NeMo API/JSON compatibility claim.
