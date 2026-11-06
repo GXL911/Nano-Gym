@@ -2,9 +2,11 @@
 
 Teaching implementation, modeled after the **core contracts** (not full API compatibility) of NVIDIA NeMo Gym v0.7.0. The design baseline is [`docs/ARCHITECTURE_CONTRACT_v0.1.md`](docs/ARCHITECTURE_CONTRACT_v0.1.md).
 
-## Current stage: P4 second environment implemented
+The [P0–P5 integration review](docs/INTEGRATION_REVIEW_v0.1.md) records two audit fixes, the 425-test checkpoint and the proposed merge/freeze sequence. The [next upstream protocol](docs/NEMO_E83_INTEGRATION_PROTOCOL.md) is planned, not an already executed NeMo integration.
 
-P1–P3 are merged into main at `5d0c631`; see the [integration record](docs/MERGE_RECORD_P1_P3.md). P4 is the current implementation branch, with core Runtime files unchanged from that baseline.
+## Current stage: P5 persistence, CLI and offline audit implemented
+
+P1–P3 are merged into main at `5d0c631`; see the [integration record](docs/MERGE_RECORD_P1_P3.md). P5 builds on P4 commit `6e9fe58` (draft PR #4, still unmerged). The existing Runtime, P0 contracts and both environments remain unchanged; the package now exports public run/capture entry points.
 
 | Stage | Status | Scope |
 |---|---|---|
@@ -16,7 +18,7 @@ P1–P3 are merged into main at `5d0c631`; see the [integration record](docs/MER
 | P2 | Implemented | In-memory EventJournal, ID-based projection, independent source/view integrity checks |
 | P3 | Implemented | Fault matrix, cleanup protection, optional cooperative call deadlines, cancellation boundaries |
 | P4 | Implemented | Fixed weather lookup, authoritative action receipts and cross-environment reuse |
-| P5 | Planned | JSONL/CLI, schema round-trip and final source-comparison delivery |
+| P5 | Implemented | Strict JSONL, nested type round-trip, verification-time snapshots, CLI and offline audit |
 
 ## Install and run (Python 3.11+)
 
@@ -29,6 +31,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m examples.p2_evidence_demo
 .\.venv\Scripts\python.exe -m examples.p3_fault_matrix
 .\.venv\Scripts\python.exe -m examples.p4_environment_demo
+.\.venv\Scripts\python.exe -m examples.p5_persistence_demo
 ```
 
 On Linux/macOS:
@@ -47,9 +50,27 @@ python -m examples.p1_order_demo
 python -m examples.p2_evidence_demo
 python -m examples.p3_fault_matrix
 python -m examples.p4_environment_demo
+python -m examples.p5_persistence_demo
 ```
 
-The P1 demo prints diagnostic JSON for real shipment (valid 1.0), a false claim (valid 0.0), a partial tool batch (incomplete, valid 0.0), and a completed shipment before model-budget termination (incomplete, valid 1.0). It is not the future P5 JSONL format.
+The P1 demo prints diagnostic JSON for real shipment (valid 1.0), a false claim (valid 0.0), a partial tool batch (incomplete, valid 0.0), and a completed shipment before model-budget termination (incomplete, valid 1.0). Earlier demos remain diagnostic; formal P5 persistence uses nano-gym.episode/1.
+
+## Save and audit from any directory
+
+After installation, use `nano-gym` (or `python -m nano_gym`):
+
+```powershell
+nano-gym run --environment order --scenario success --run-id example-001 --output episodes.jsonl
+nano-gym run --environment weather --scenario repair-json --run-id example-001 --output episodes.jsonl
+nano-gym inspect episodes.jsonl
+nano-gym audit episodes.jsonl
+```
+
+The four finite scripts are `success`, `claim-only`, `invalid-json`, `repair-json`. Each run appends one `nano-gym.episode/1` envelope with Task, script, source identity, original Record/Journal and verification-time authority. Duplicate full Episode identities are rejected; use a new run/rollout identity for a new sample. Malformed rows and unknown versions are errors, never skipped.
+
+`inspect` displays saved outcomes. `audit` independently checks saved sources/views and regrades supported valid measurements without executing tools. It preserves masked rewards and returns 0 for all passed, 1 for failed/unobserved checks, 2 for input errors. A passed audit describes internal consistency, not external authenticity. This single-writer end-of-Episode file is not crash-safe storage. See [protocol and learning guide](docs/P5_PERSISTENCE_AND_AUDIT.md), [validation](docs/P5_VALIDATION.md) and [fixed-source comparison](docs/SOURCE_COMPARISON.md).
+
+`python tools/installed_smoke.py` builds a normal wheel, installs it into a fresh temporary venv and runs both CLIs outside the checkout. No runtime dependencies or online model are required.
 
 ```python
 from nano_gym.engine import EpisodeRunner
@@ -88,4 +109,4 @@ For original sources and rationale, read [`docs/P0C_DESIGN_NOTE.md`](docs/P0C_DE
 
 ## Repository
 
-GitHub repository: `https://github.com/GXL911/Nano-Gym.git`. P1–P4 cover two environments, evidence integrity and scoped reliability. G01/G12 have cross-environment checks; full v0.1 acceptance remains pending. The public `gym.run(...)` facade and CLI remain P5 work; the current entry point is `EpisodeRunner.run(task, model)`. The in-memory Journal is not crash-safe storage.
+GitHub repository: `https://github.com/GXL911/Nano-Gym.git`. The public async API is `nano_gym.run(task, agent, environment, verifier)`; `nano_gym.capture(task, script_spec, environment, verifier)` returns the saveable envelope. Verifier injection remains explicit. `EpisodeRunner.run(task, model)` is still supported. Local G01–G14 checks are mapped in P5_VALIDATION; PR merge/release and full upstream framework reproduction are separate from this teaching implementation.

@@ -1,6 +1,6 @@
 # P1–P5 具体实施卡与资料依据
 
-这份文件细化 PROJECT_PLAN_v0.1.md 的实施任务；Architecture Contract 与 P0 已有契约继续作为边界。P1–P3 已合入 main，P4 在当前分支实现，P5 仍为计划。合并与基线验证见 [整合记录](MERGE_RECORD_P1_P3.md)；[P2 资料审查](SOURCE_AUDIT_P1_P2.md) 区分官方文档、源码/测试阅读和本项目实测。
+这份文件细化 PROJECT_PLAN_v0.1.md 的实施任务；Architecture Contract 与 P0 已有契约继续作为边界。P1–P3 已合入 main，P4 在草稿 PR #4，P5 在其后续分支实现。合并与基线验证见 [整合记录](MERGE_RECORD_P1_P3.md)；[P2 资料审查](SOURCE_AUDIT_P1_P2.md) 区分官方文档、源码/测试阅读和本项目实测。
 
 ## 资料怎样使用
 
@@ -78,7 +78,7 @@ Gate：G02/G03/G04/G11、订单范围 G12。G05 的不派发、G06/G07 的基础
 
 本轮主要核查固定 NeMo example_single_tool_call 及其 verifier fixture，并明确意图评分与本项目行动回执评分的任务定义不同。实际实现、回执关联、G01/G12 与边界见 [P4_ACTION_SCORING.md](P4_ACTION_SCORING.md) 和 [P4_VALIDATION.md](P4_VALIDATION.md)。未修改核心 Runtime，τ²-Bench 不作为本轮已执行的复现实验。
 
-## P5：保存、运行入口与源码对照（P4 后）
+## P5：保存、运行入口与源码对照（当前分支已实现）
 
 目标：另一个人可按 README 独立安装、执行、回读并审计结果。
 
@@ -89,6 +89,8 @@ Gate：G02/G03/G04/G11、订单范围 G12。G05 的不派发、G06/G07 的基础
 4. SOURCE_COMPARISON.md：对固定 NeMo 版本逐项记录机制、差异、源码位置与同场景实测。E8.3 若继续作为实测对照，发布前补齐真实输出，否则收窄声明。
 
 验收：G10 及全部 G01–G14；最终安装验证、统一 CLI、源码对照与限制说明齐全。达到条件后冻结 v0.1，再判断下一版本。
+
+实际实现见 [协议与学习说明](P5_PERSISTENCE_AND_AUDIT.md)、[P5 验收](P5_VALIDATION.md) 和 [固定源码对照](SOURCE_COMPARISON.md)。保存 Verifier 入口的权威快照而非 Close 后 World；公开 facade 使用显式 verifier 参数。本地完整回归 421 项，通过普通 wheel 在全新环境仓库外完成两个任务的写出/回读/审计。NeMo 仅执行明确带 DTO/HTTP 替身的固定函数体探针，完整服务/capture 路径与历史 E8.3 不冒充已经验收；PR 合并和发布另行记录。
 
 ## 每阶段提交时保留的三类成果
 

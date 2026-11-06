@@ -24,3 +24,5 @@ jobs:
       - run: python -m examples.p2_evidence_demo
       - run: python -m examples.p3_fault_matrix
       - run: python -m examples.p4_environment_demo
+      - run: python -m examples.p5_persistence_demo
+      - run: python tools/installed_smoke.py

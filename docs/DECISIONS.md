@@ -43,7 +43,24 @@ The P0 dataclasses remain unchanged. These decisions turn the existing Architect
 | ADR-030: isolated data and action state | Each seed gets a new weather table and ledger; successful receipts must be unique, belong to the Episode and match fixed data. Invalid readable invariants score zero; unreadable authority/spec errors are masked. | foreign, duplicate, corrupt and missing-ledger controls |
 | ADR-031: completed action vs result delivery | A completed lookup can retain a score after return timeout; this does not grade delivery or final answer quality. P5 must explicitly choose authority snapshots if it promises independent re-verification. | late-return timeout and projection-loss controls |
 
-## Limits retained for P5
+## P5 implementation decisions
+
+| Decision | Behavior and reason | Evidence |
+|---|---|---|
+| ADR-032: strict standalone envelope | nano-gym.episode/1 stores task/script/source identity, Record, Journal and authority; nested constructors revalidate contracts. Unknown fields/versions, duplicate keys and non-finite JSON are errors. | typed round-trip and corrupt-row controls |
+| ADR-033: verification-entry authority | SnapshotVerifier observes state and actual trace before invoking the scorer. Close mutations and late-return timeouts cannot silently replace scoring-time facts. No Runtime business branch. | Close mutation/timeout receipt tests |
+| ADR-034: offline audit preserves originals | Rebuild views, recheck Health and compare outcomes; regrade supported valid measurements only with matching implementation identity. Never dispatch tools or replace Mask with a recovered score. | mismatch, Mask, missing authority and no-dispatch tests |
+| ADR-035: explicit facade dependencies | public run(task, agent, environment, verifier); capture additionally needs declared finite ScriptSpec. Avoid hidden environment-name scoring dispatch in the Runner. | facade and installed CLI checks |
+| ADR-036: small single-writer JSONL | Validate before append; reject duplicate full identities and damaged files. No concurrency locks, transaction or crash-safe append claim. | duplicate/bad-row/no-final-newline controls |
+| ADR-037: source identity without guessing Git | Package/implementation versions and normalized shipped Python SHA256 are always stored; code_revision is optional caller-declared metadata. Different code means scoring audit unobserved. | ordinary wheel and source-mismatch checks |
+| ADR-038: bounded upstream evidence | New pinned source-function probes use explicit DTO/HTTP doubles. They are distinct from the official suite, full framework integration and historical E8.3 evidence. | SOURCE_COMPARISON.md and actual probe JSON |
+
+## Integration review decisions
+
+- ADR-039: check available authority identity before score eligibility. Mask and source-version mismatch prevent regrading but cannot hide an observable foreign-Episode snapshot. Two controls cover both branches.
+- ADR-040: bind declared script feedback to model input. Match model_output to model_call by invocation identity and verify requires_tool_results against that input History; do not execute the script again. A separate combined timeout/cleanup/persistence control checks the full chain.
+
+## Limits retained after P5
 
 History remains diagnostic data; verdicts come from recorded events and the derived view. Journal append/snapshot cut mutable aliases but provide no security sandbox or durable integrity guarantee. Seed owns cleanup before a failed seed return; Runner attempts to close successfully returned states. Cancellation and audit-write fault boundaries are documented in P3_RELIABILITY.md; repeated cancellation, hard deadlines, remote recovery and crash-safe storage are not promised.
 

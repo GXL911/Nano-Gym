@@ -1,1 +1,5 @@
-"""Nano-Gym: P0 contracts, P1 execution, P2 evidence and P3 reliability."""
+"""Nano-Gym: deterministic evaluation with explicit execution and evidence."""
+
+from nano_gym.api import capture, run
+
+__all__ = ["capture", "run"]

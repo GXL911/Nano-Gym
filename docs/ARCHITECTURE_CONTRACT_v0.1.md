@@ -1,13 +1,13 @@
 # Nano-Gym v0.1 — Architecture Contract
 
-**状态**：P0–P3 已合入 main；P4 第二环境在当前分支实现，P5 仍待验收。当前实现决定见 [DECISIONS.md](DECISIONS.md)，阶段证据见各 P*_VALIDATION.md；跨环境证据见 [P4_VALIDATION.md](P4_VALIDATION.md)，整合历史见 [MERGE_RECORD_P1_P3.md](MERGE_RECORD_P1_P3.md)。P3 的协作超时与取消边界不构成生产级恢复保证。
+**状态（2026-11-07）**：P0–P3 已合入 main；P4 在草稿 PR #4，P5 保存/CLI/离线审计在其后续分支实现。本地 G01–G14 证据见 [P5_VALIDATION.md](P5_VALIDATION.md)，固定源码对照的范围见 [SOURCE_COMPARISON.md](SOURCE_COMPARISON.md)。当前实现决定见 [DECISIONS.md](DECISIONS.md)；整合历史见 [MERGE_RECORD_P1_P3.md](MERGE_RECORD_P1_P3.md)。未声称完成完整 NeMo 集成复现或生产级恢复。
 **目标**：教学型、单进程、可审计的 Agent Evaluation Runtime；保留 NeMo Gym 的关键运行机制，不承诺与其 API/JSON 兼容。  
 **对照基线**：NVIDIA-NeMo/Gym `v0.7.0`，预期 commit `1f8afc71d45fac14872d86fe300374afa2001e7a`（本地实现前执行 `git rev-parse v0.7.0^{commit}` 核对）。  
 **源材料**：NVIDIA NeMo Gym 官方架构、`episode_types.py`、`base_environment_server.py`、`environment_servers/single_agent_turn/app.py`、`responses_api_agents/simple_agent/app.py`、`rollout_observability.py`、`rollout_collection.py`、`base_resources_server.py`、`rollout_outcomes.py`；Inspect AI Task/Solver/Scorer；verifiers v1 Taskset/Harness/Trace；τ²-Bench Environment/Action/Communication Scoring。
 
 ## 0. 目的、范围和不可误解之处
 
-本合同不是大型 NeMo Gym 的简化复制，也不是订单任务脚本，而是规范一个**最小但真实的垂直运行系统**。入口为 `await gym.run(task, agent, environment)`，出口为 `EpisodeRecord`。真实的运行机制包括：任务输入、状态初始化、模型生成、工具调用/反馈、任务验证、结构化记录、证据检查、资源释放。
+本合同不是大型 NeMo Gym 的简化复制，也不是订单任务脚本，而是规范一个**最小但真实的垂直运行系统**。入口为 `await nano_gym.run(task, agent, environment, verifier)`，出口为 `EpisodeRecord`。P5 将 Verifier 保留为显式依赖，修正早期三参数示意。真实的运行机制包括：任务输入、状态初始化、模型生成、工具调用/反馈、任务验证、结构化记录、证据检查、资源释放。
 
 **必须实现（v0.1）**：确定性 ScriptedModel、异步 Agent Loop、两个可替换 Environment、每 Episode 独立 State、独立 Verifier、结构化 Event Journal、标准 Trajectory Projection、固定模型调用/工具调用预算、区分任务失败与不可评分、JSONL 导出、pytest 负例。
 
@@ -301,7 +301,7 @@ class Trajectory:
 | G13 | `healthy` 只在全部启用检查有证据且无异常时给出 | Health 语义 |
 | G14 | Reward、执行状态与健康状态可以出现不同组合 | 三维解耦 |
 
-**v0.1 的完成定义**：G01–G14 全部通过（其中 G09 必须使用故意构造的损坏记录，而非只测试正常路径），同一输入可以通过 CLI 写出可解析的 JSONL；给出与 NeMo Gym v0.7.0 相同场景下的行为对照与已知差异。无需启动 HTTP Server。
+**v0.1 的完成定义**：G01–G14 全部通过（其中 G09 必须使用故意构造的损坏记录，而非只测试正常路径），同一输入可以通过 CLI 写出可解析的 JSONL；给出与 NeMo Gym v0.7.0 相同场景下的行为对照与已知差异。无需启动 HTTP Server。P5 已提供本地 Gate 与保存/安装证据；NeMo 对照当前限定为固定函数体的隔离探针，明确使用 DTO/HTTP 替身，不能视为完整上游运行验收或历史 E8.3 的复现。若研究结论要求完整服务路径，仍需另行验收，不以探针替代。
 
 ## 10. 关键设计取舍（Architecture Decision Records）
 
@@ -326,4 +326,4 @@ class Trajectory:
 8. [verifiers v1 Overview](https://github.com/PrimeIntellect-ai/verifiers/blob/main/docs/v1/overview.md)
 9. [τ²-Bench evaluator](https://github.com/sierra-research/tau2-bench/blob/main/src/tau2/evaluator/evaluator.py)
 
-**研究记录关联与证据更正（2026-11-06）**：本合同最初将 E8.3 写为“用户实际执行”，并列出 `reward=1, model requests=2, tool HTTP attempts=0, nested failed tool calls=1, canonical tool calls=0`。所供聊天导出的后续复盘指出缺少可独立核查的最终终端输出。本轮没有获得该输出或重跑 NeMo E8.3，因此这些数值仅保留为历史报告/待验证预期，不能作为当前已复现实验。G05/G09 将由 Nano-Gym 自己的反例测试独立验收；NeMo 的同场景实测对照在 P5 补核，并限定到固定版本与具体调用路径。
+**研究记录关联与证据更正（2026-11-06，P5 补记 2026-11-07）**：本合同最初将 E8.3 写为“用户实际执行”，并列出 `reward=1, model requests=2, tool HTTP attempts=0, nested failed tool calls=1, canonical tool calls=0`。所供聊天导出的后续复盘指出缺少可独立核查的最终终端输出。该输出仍未获得，不能作为当前已复现实验。G05/G09 已由 Nano-Gym 自己的反例测试独立验收；P5 新运行的固定源码函数隔离探针及其边界见 SOURCE_COMPARISON.md，不升级历史报告的证据级别。
