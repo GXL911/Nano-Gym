@@ -1,6 +1,6 @@
 # Nano-Gym v0.1 — Architecture Contract
 
-**状态**：Proposed / implementation-ready（设计已形成，尚未以本仓库代码验证）  
+**状态**：P0 契约已验证，P1 订单执行在当前分支实现；P2–P5 的完整合同仍待验收。当前实现决定见 [DECISIONS.md](DECISIONS.md)，阶段证据见 [P1_VALIDATION.md](P1_VALIDATION.md)。
 **目标**：教学型、单进程、可审计的 Agent Evaluation Runtime；保留 NeMo Gym 的关键运行机制，不承诺与其 API/JSON 兼容。  
 **对照基线**：NVIDIA-NeMo/Gym `v0.7.0`，预期 commit `1f8afc71d45fac14872d86fe300374afa2001e7a`（本地实现前执行 `git rev-parse v0.7.0^{commit}` 核对）。  
 **源材料**：NVIDIA NeMo Gym 官方架构、`episode_types.py`、`base_environment_server.py`、`environment_servers/single_agent_turn/app.py`、`responses_api_agents/simple_agent/app.py`、`rollout_observability.py`、`rollout_collection.py`、`base_resources_server.py`、`rollout_outcomes.py`；Inspect AI Task/Solver/Scorer；verifiers v1 Taskset/Harness/Trace；τ²-Bench Environment/Action/Communication Scoring。
@@ -326,4 +326,4 @@ class Trajectory:
 8. [verifiers v1 Overview](https://github.com/PrimeIntellect-ai/verifiers/blob/main/docs/v1/overview.md)
 9. [τ²-Bench evaluator](https://github.com/sierra-research/tau2-bench/blob/main/src/tau2/evaluator/evaluator.py)
 
-**研究记录关联**：E8.3（用户实际执行，`reward=1`, `model requests=2`, `tool HTTP attempts=0`, `nested failed tool calls=1`, `canonical tool calls=0`）。这是受控 Scripted Model / 真实 Agent+Environment 代码路径实验，而非 NeMo Gym 全生产路径或完整 RL 训练证明。Nano-Gym 的 G05/G09 来自该证据，但不将它扩展成“所有 NeMo Gym Harness 均有缺陷”的主张。
+**研究记录关联与证据更正（2026-11-06）**：本合同最初将 E8.3 写为“用户实际执行”，并列出 `reward=1, model requests=2, tool HTTP attempts=0, nested failed tool calls=1, canonical tool calls=0`。所供聊天导出的后续复盘指出缺少可独立核查的最终终端输出。本轮没有获得该输出或重跑 NeMo E8.3，因此这些数值仅保留为历史报告/待验证预期，不能作为当前已复现实验。G05/G09 将由 Nano-Gym 自己的反例测试独立验收；NeMo 的同场景实测对照在 P5 补核，并限定到固定版本与具体调用路径。

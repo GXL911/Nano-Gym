@@ -1,6 +1,6 @@
 # Nano-Gym P0-C · VerificationResult Contract
 
-**Status:** P0-C completed; P0-D remains intentionally unfinished. This note documents **our** Nano-Gym v0.1 contract, not a claim of wire compatibility with NVIDIA NeMo Gym.
+**Historical stage note:** P0-C and P0-D are now complete; the sections below retain the original P0-C-stage discussion, including then-pending work. Current P1 status is in README. This note documents **our** Nano-Gym v0.1 contract, not a claim of wire compatibility with NVIDIA NeMo Gym.
 
 ## 1. The scientific question
 
