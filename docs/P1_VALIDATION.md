@@ -1,5 +1,7 @@
 # P1 validation record — 2026-11-06
 
+Historical checkpoint: `cd085d1`. On the P2 branch, the same execution regressions continue, with two evidence-absence assertions updated for real P2 attachments. Current evidence results are in [P2_VALIDATION.md](P2_VALIDATION.md).
+
 ## Baseline and scope
 
 - Base: `1469bb751ac6f5861989b2827456091915d24ae3`.

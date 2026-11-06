@@ -1,1 +1,1 @@
-"""Nano-Gym educational evaluation runtime: P0 contracts and P1 execution."""
+"""Nano-Gym: P0 contracts, P1 execution and P2 evidence integrity."""

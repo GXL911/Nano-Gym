@@ -6,6 +6,7 @@ from typing import Any
 
 from nano_gym.contracts import ToolCall
 from nano_gym.environment import Environment, ToolBusinessError
+from nano_gym.events import EventJournal
 
 
 class ToolArgumentError(ValueError):
@@ -74,6 +75,23 @@ class ToolExecutor:
     async def execute(
         self, call: ToolCall, state: object, environment: Environment,
         allowed: tuple[str, ...],
+        *, journal: EventJournal | None = None, invocation_id: str | None = None,
+        model_call_id: str | None = None,
+    ) -> ToolObservation:
+        context = {"invocation_id": invocation_id, "model_call_id": model_call_id,
+                   "tool_call_id": call.tool_call_id}
+        if journal is not None:
+            journal.append("tool_processing", "executor", {
+                "tool_name": call.tool_name, "arguments_json": call.arguments_json,
+            }, **context)
+        observation = await self._execute(call, state, environment, allowed, journal, context)
+        if journal is not None:
+            journal.append("tool_execution", "executor", asdict(observation), **context)
+        return observation
+
+    async def _execute(
+        self, call: ToolCall, state: object, environment: Environment,
+        allowed: tuple[str, ...], journal: EventJournal | None, context: dict[str, str | None],
     ) -> ToolObservation:
         try:
             args = json.loads(call.arguments_json, parse_constant=self._reject_constant)
@@ -98,6 +116,10 @@ class ToolExecutor:
             return self._error(call, "failed_invalid_arguments", exc, False, False)
 
         try:
+            if journal is not None:
+                journal.append("tool_dispatch", "executor", {
+                    "tool_name": call.tool_name, "arguments": args,
+                }, **context)
             result = await environment.execute(state, call.tool_name, args)
             json.dumps(result, allow_nan=False)
             return ToolObservation(
