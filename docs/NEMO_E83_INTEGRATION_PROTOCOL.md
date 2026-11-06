@@ -10,7 +10,7 @@
 
 ## 环境与替身边界
 
-- Linux/WSL，满足固定 pyproject 的 Python >=3.13.14。安装原包/真实依赖，保存 lock、实际版本和 commit；不删除版本约束后宣称受支持安装。
+- GitHub Actions Ubuntu runner，满足固定 pyproject 的 Python >=3.13.14。Windows 负责开发与产物回读；不再要求本地 WSL 安装。安装原包/真实依赖，保存 lock、实际版本和 commit；不删除版本约束后宣称受支持安装。
 - 真实导入 NeMo schema、Agent、Resources、Environment（对应路径）、session/capture middleware、collector/projector。不抽取 AST，不以宽松 DTO 代替类型。
 - 唯一主动可控的业务替身是模型端，在 loopback 返回固定且通过原 schema 的响应。非法 arguments 保持字符串，不由 stub 预解析。
 - 原天气 Resources 路由和原意图评分器实际运行；端点侧独立统计模型请求和 get_weather 请求，不从 Agent 日志推断 HTTP 次数。

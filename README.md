@@ -4,6 +4,8 @@ Teaching implementation, modeled after the **core contracts** (not full API comp
 
 The [v0.1 delivery record](docs/V0_1_DELIVERY.md) is the current integration entry point. Historical stage reports retain their original commit/test results. The [upstream experiment protocol](docs/NEMO_E83_INTEGRATION_PROTOCOL.md) fixes the separate NeMo verification scope.
 
+Development stays on Windows. [CI validation](docs/CI_VALIDATION.md) separates the portable teaching tests from the fixed NeMo experiment on an Ubuntu Actions runner. Both workflows upload evidence, including partial logs on failure; the downloaded R1 bundle can be validated on Windows without installing NeMo.
+
 ## Teaching v0.1: P0–P5 integrated
 
 P4 and P5 merged into main through PRs #4/#5; the combined implementation commit is `0123620`. Full regression: 425 passed, including the two final offline-audit fixes. Both environments support ordinary wheel installation, run, JSONL round-trip and offline audit. See [CHANGELOG](CHANGELOG.md) and [delivery evidence](docs/V0_1_DELIVERY.md).

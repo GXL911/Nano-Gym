@@ -1,0 +1,73 @@
+name: NeMo R1 real-component evidence
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/nemo-r1.yml'
+      - 'experiments/nemo_r1_integration.py'
+      - 'experiments/r1_wire.py'
+      - 'tools/validate_r1_evidence.py'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/nemo-r1.yml'
+      - 'experiments/nemo_r1_integration.py'
+      - 'experiments/r1_wire.py'
+      - 'tools/validate_r1_evidence.py'
+
+permissions:
+  contents: read
+
+jobs:
+  six-cases:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NEMO_COMMIT: 1f8afc71d45fac14872d86fe300374afa2001e7a
+      UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}/nemo-r1-env
+      UV_CACHE_DIR: ${{ runner.temp }}/nemo-r1-cache
+      UV_HTTP_TIMEOUT: '120'
+      UV_CONCURRENT_DOWNLOADS: '4'
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - name: Check out experiment
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out immutable upstream
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: NVIDIA-NeMo/Gym
+          ref: 1f8afc71d45fac14872d86fe300374afa2001e7a
+          path: upstream
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13.14'
+      - name: Record job context
+        run: |
+          mkdir -p r1-logs
+          python -c "import json,os,sys,pathlib; keys=['GITHUB_SHA','GITHUB_RUN_ID','GITHUB_RUN_ATTEMPT','GITHUB_WORKFLOW','RUNNER_OS']; pathlib.Path('r1-logs/job.json').write_text(json.dumps({'python':sys.version,'context':{k:os.environ.get(k) for k in keys}},indent=2))"
+          git -C upstream rev-parse HEAD | tee r1-logs/upstream-head.txt
+          test "$(git -C upstream rev-parse HEAD)" = "$NEMO_COMMIT"
+      - name: Install original frozen dependencies
+        run: |
+          set -o pipefail
+          python -m pip install uv==0.13.7
+          uv sync --project upstream --frozen --no-dev --python 3.13.14 2>&1 | tee r1-logs/install.log
+          uv pip check --python "$UV_PROJECT_ENVIRONMENT/bin/python" 2>&1 | tee r1-logs/dependency-check.log
+      - name: Run six real-component cases
+        run: |
+          set -o pipefail
+          "$UV_PROJECT_ENVIRONMENT/bin/python" -u experiments/nemo_r1_integration.py --output "$GITHUB_WORKSPACE/r1-results" 2>&1 | tee r1-logs/experiment.log
+      - name: Validate complete evidence without prescribing the result
+        run: python tools/validate_r1_evidence.py r1-results --report r1-logs/evidence-validation.json
+      - name: Upload raw evidence even on failure
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nemo-r1-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            r1-results/
+            r1-logs/
+          if-no-files-found: error
+          retention-days: 30
