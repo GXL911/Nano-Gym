@@ -63,7 +63,7 @@ for index, call in enumerate(decision.tool_calls):
 
 close 设置的是 closed 生命周期标志，保留业务状态供教学检查。重复 close 是本地幂等操作；关闭后不能继续执行工具。
 
-run 返回 EpisodeRecord；run_detailed 另外提供 state 和 HarnessResult，用于查看上面的表与 History。这些调试信息还不是可审计的标准轨迹。P1 的 trajectory/evidence_health 都是 None。
+run 返回 EpisodeRecord；run_detailed 另外提供 state 和 HarnessResult，用于查看上面的表与 History。P1 checkpoint 的 trajectory/evidence_health 都是 None；当前 P2 分支已从真实 Journal 构建它们，并额外返回 Journal 快照。调试 History 与可核对的证据来源仍需区分。
 
 ## 6. 运行现有四个例子
 

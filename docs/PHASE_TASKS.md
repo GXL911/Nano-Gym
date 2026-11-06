@@ -1,6 +1,6 @@
 # P1–P5 具体实施卡与资料依据
 
-这份文件细化 PROJECT_PLAN_v0.1.md 的实施任务；Architecture Contract 与 P0 已有契约继续作为边界。P1 在本分支实现，P2–P5 仍为计划，相关源码尚未创建。
+这份文件细化 PROJECT_PLAN_v0.1.md 的实施任务；Architecture Contract 与 P0 已有契约继续作为边界。P1/P2 已在本分支实现，P3–P5 仍为计划。[P2 资料审查](SOURCE_AUDIT_P1_P2.md) 区分官方文档、源码/测试阅读和本项目实测。
 
 ## 资料怎样使用
 
@@ -14,7 +14,7 @@
 | 本聊天 2026-11-06 的仓库审查 | 预算耗尽仍可正分、独立 HealthChecker、验证前轨迹、打包路径 | 新的实现决定写入 DECISIONS.md，而非伪装为原有实现 |
 | NeMo Gym 固定 commit `1f8afc71d45fac14872d86fe300374afa2001e7a` | 本轮重读 simple_agent/app.py 的 JSON 解析与工具反馈；single_agent_turn/app.py 的会话、验证、清理边界 | 本轮是源码对照；没有重跑 NeMo E8.x，也没有复制其 HTTP 实现 |
 
-## P1：订单执行闭环（当前阶段）
+## P1：订单执行闭环（已建立 checkpoint）
 
 目标：独立的 ScriptedSession 与 OrderWorld，通过真实工具更新业务状态，并由独立 Verifier 评分。
 
@@ -31,7 +31,7 @@ Gate：G02/G03/G04/G11、订单范围 G12。G05 的不派发、G06/G07 的基础
 
 学习验收：先阅读 P1_WALKTHROUGH.md 的状态表，再独立预测错误顺序与预算截断；工程通过不代替个人理解验收。
 
-## P2：Evidence Integrity（P1 审查后）
+## P2：Evidence Integrity（当前分支已实现）
 
 目标：每条已知执行事实在标准轨迹中有准确表示或明确 Gap；由独立检查发现遗漏。
 
@@ -45,6 +45,8 @@ Gate：G02/G03/G04/G11、订单范围 G12。G05 的不派发、G06/G07 的基础
 验收：G05/G08/G09/G13；解析失败可以是有效零分且证据 healthy。不能用未观测推断“没有副作用”；不能证明 instrumentation 范围外的行为不存在。Projector/HealthChecker 自身失败不得回退成 healthy。
 
 资料：Architecture §6；上传记录的 E8.1/E8.2/E8.3 研究线索；固定版本 rollout_observability.py/rollout_health.py 在开发此阶段时重新阅读。历史 E8.3 输出仍待补核。
+
+本轮实际实施和反例见 [P2_VALIDATION.md](P2_VALIDATION.md)。NeMo Health 按设计只读 canonical trajectory；Nano 的 Journal/Trace 双输入属于本项目的额外完整性检查，详见资料审查。
 
 ## P3：Reliability（P2 后）
 

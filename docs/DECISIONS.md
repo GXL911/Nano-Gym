@@ -15,9 +15,19 @@ The P0 dataclasses remain unchanged. These decisions turn the existing Architect
 | ADR-017: fault boundary | Expected business errors become observations; unexpected dispatch exceptions stop the loop with outcome_unknown and execution_started=None. Verifier independently checks state. Cancellation propagates after a close attempt. | Architecture §3/§5; side-effect and cancellation tests |
 | ADR-018: package location | Built-in environments live under nano_gym/environments so current nano_gym* package discovery includes them. | pyproject.toml and planned installed-package smoke check |
 
-## Limits retained for P2–P5
+## P2 implementation decisions
 
-P1 History is mutable diagnostic data and has no integrity verdict. Duplicate IDs are rejected within an Episode, but stable event/invocation IDs and full Episode identity encoding belong to P2. Seed owns cleanup of resources allocated before a failed seed return; Runner closes successfully returned states. A single cancellation close attempt is tested; repeated cancellation, hard deadlines, remote recovery and crash-safe storage are not promised.
+| Decision | Behavior and reason | Evidence / source |
+|---|---|---|
+| ADR-019: full identity and runtime attempts | episode_id encodes the whole EpisodeKey. Runtime invocation_id exists before generate; returned model_call_id remains a separate identity, including missing IDs on model failure. | events.py; identity and early-model-error tests |
+| ADR-020: source-owned facts | Harness records model output and all requests; Executor records processing, dispatch and outcome; Harness records returned observations. Runner records lifecycle. source names the instrumented writer boundary. | G05 zero-dispatch witness; SOURCE_AUDIT_P1_P2.md |
+| ADR-021: independent dual-view audit | Projector derives views by IDs; HealthChecker separately verifies source→view and view→source with JSON type-sensitive payload checks. It does not call projector association/filter helpers. | G09 delete, swap, rewrite and fabricate tests |
+| ADR-022: prefix and final projection | Verifier receives the current Journal prefix. Final trajectory also contains verification/close/end receipts. Projector failure yields an explicitly failed view, retains scoring and raw events, and cannot be healthy. | prefix, silent-loss and projector-crash tests |
+| ADR-023: scoped integrity verdict | Four enabled checks cover recorded facts, projection, correlation and lifecycle receipts. They do not implement NeMo's policy-model/token-health catalog; complete evidence for a recorded model failure can be healthy in this scope. | fixed-source audit and model-failure test |
+
+## Limits retained for P3–P5
+
+History remains diagnostic data; P2 verdicts come from recorded events and the derived view. Journal append/snapshot cut mutable aliases but provide no security sandbox or durable integrity guarantee. Seed owns cleanup of resources allocated before a failed seed return; Runner closes successfully returned states. A single cancellation close attempt is tested; repeated cancellation, hard deadlines, remote recovery and crash-safe storage are not promised.
 
 The public/private separation is an API/data-flow boundary in a trusted process, not a security sandbox. State remains inspectable after close; modifying the object returned by run_detailed does not re-run verification.
 

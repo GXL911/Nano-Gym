@@ -1,6 +1,7 @@
 """Run from the installed checkout: python -m examples.p1_order_demo.
 
-The output is P1 diagnostic JSON, not the P2 canonical trajectory or P5 format.
+The output is diagnostic JSON, not the P5 storage format. On the P2 branch the
+EpisodeRecord also contains the runtime's real trajectory and evidence health.
 """
 import asyncio
 from dataclasses import asdict
@@ -40,7 +41,7 @@ async def main() -> None:
             "record": asdict(result.record),
             "debug_history": result.harness.history,
         })
-    print(json.dumps({"format": "p1_debug_only", "episodes": reports}, ensure_ascii=False, indent=2, allow_nan=False))
+    print(json.dumps({"format": "episode_debug_report", "episodes": reports}, ensure_ascii=False, indent=2, allow_nan=False))
 
 
 if __name__ == "__main__":

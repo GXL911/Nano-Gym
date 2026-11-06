@@ -1,6 +1,6 @@
 # Nano-Gym v0.1 — Architecture Contract
 
-**状态**：P0 契约已验证，P1 订单执行在当前分支实现；P2–P5 的完整合同仍待验收。当前实现决定见 [DECISIONS.md](DECISIONS.md)，阶段证据见 [P1_VALIDATION.md](P1_VALIDATION.md)。
+**状态**：P0 契约、P1 订单执行与 P2 证据完整性在本分支实现；P3–P5 仍待验收。当前实现决定见 [DECISIONS.md](DECISIONS.md)，阶段证据见 [P1_VALIDATION.md](P1_VALIDATION.md) 与 [P2_VALIDATION.md](P2_VALIDATION.md)。
 **目标**：教学型、单进程、可审计的 Agent Evaluation Runtime；保留 NeMo Gym 的关键运行机制，不承诺与其 API/JSON 兼容。  
 **对照基线**：NVIDIA-NeMo/Gym `v0.7.0`，预期 commit `1f8afc71d45fac14872d86fe300374afa2001e7a`（本地实现前执行 `git rev-parse v0.7.0^{commit}` 核对）。  
 **源材料**：NVIDIA NeMo Gym 官方架构、`episode_types.py`、`base_environment_server.py`、`environment_servers/single_agent_turn/app.py`、`responses_api_agents/simple_agent/app.py`、`rollout_observability.py`、`rollout_collection.py`、`base_resources_server.py`、`rollout_outcomes.py`；Inspect AI Task/Solver/Scorer；verifiers v1 Taskset/Harness/Trace；τ²-Bench Environment/Action/Communication Scoring。

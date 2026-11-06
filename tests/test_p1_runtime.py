@@ -57,7 +57,8 @@ def test_actual_shipment_and_false_claim_have_different_authoritative_states():
     for result in (shipped, claimed):
         assert result.record.execution.status == "completed"
         assert result.record.verification.measurement_valid
-        assert result.record.trajectory is None and result.record.evidence_health is None
+        assert result.record.trajectory is not None
+        assert result.record.evidence_health["verdict"] == "healthy"
         assert result.state.closed
 
 
@@ -478,7 +479,8 @@ def test_normal_run_returns_the_existing_serializable_episode_record():
     record = asyncio.run(runner.run(order_task(), success()))
     payload = json.loads(json.dumps(asdict(record), allow_nan=False))
     assert payload["verification"]["reward"] == 1.0
-    assert payload["trajectory"] is None
+    assert len(payload["trajectory"]["tool_calls"]) == 2
+    assert payload["evidence_health"]["verdict"] == "healthy"
 
 
 def test_unknown_order_is_a_business_rejection_without_stock_changes():
