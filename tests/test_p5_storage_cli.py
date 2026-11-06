@@ -304,3 +304,49 @@ def test_cli_exit_codes_distinguish_audit_failure_and_bad_input(tmp_path, capsys
     path.write_text("{broken", encoding="utf-8")
     assert main(["audit", str(path)]) == 2
     assert "episodes.jsonl:1" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("masked", [True, False])
+def test_authority_identity_conflict_is_failed_even_when_scoring_is_unobserved(masked):
+    class BrokenVerifier:
+        async def verify(self, *args):
+            raise RuntimeError("oracle unavailable")
+
+    wire = asdict(built(verifier=BrokenVerifier()) if masked else built())
+    wire["authority"]["data"]["key"]["run_id"] = "foreign-run"
+    if not masked:
+        wire["provenance"]["source_sha256"] = "0" * 64
+    report = audit(loads_episode(json.dumps(wire)))
+    assert report["status"] == "failed"
+    assert report["checks"]["authority_identity"] == "failed"
+    assert report["score"]["status"] == "unobserved" and report["score"]["recomputed"] is None
+
+
+def test_declared_feedback_must_have_been_present_before_a_successful_script_output():
+    wire = asdict(built())
+    wire["script"]["steps"][0]["requires_tool_results"] = ["never-observed"]
+    report = audit(loads_episode(json.dumps(wire)))
+    assert report["checks"]["script_output_binding"] == "passed"
+    assert report["checks"]["script_feedback_binding"] == "failed" and report["status"] == "failed"
+
+
+def test_full_chain_keeps_committed_lookup_timeout_cleanup_and_offline_score(tmp_path):
+    from nano_gym.environments.simple_tool_call import WeatherEnvironment
+
+    class LateAndBrokenClose(WeatherEnvironment):
+        async def execute(self, state, name, args):
+            await super().execute(state, name, args)
+            await asyncio.Event().wait()
+
+        async def close(self, key, state):
+            await super().close(key, state)
+            raise RuntimeError("injected cleanup failure")
+
+    episode = built(env=LateAndBrokenClose(), tool_timeout_s=0.01)
+    path = tmp_path / "combined.jsonl"
+    append_jsonl(path, episode)
+    restored, = read_jsonl(path)
+    assert restored.record.execution.stop_reason == "tool_timeout"
+    assert restored.record.verification.reward == 1 and len(restored.authority.data["_receipts"]) == 1
+    assert len(restored.record.cleanup_failures) == 1
+    assert audit(restored)["status"] == "passed"

@@ -2,6 +2,8 @@
 
 Teaching implementation, modeled after the **core contracts** (not full API compatibility) of NVIDIA NeMo Gym v0.7.0. The design baseline is [`docs/ARCHITECTURE_CONTRACT_v0.1.md`](docs/ARCHITECTURE_CONTRACT_v0.1.md).
 
+The [P0–P5 integration review](docs/INTEGRATION_REVIEW_v0.1.md) records two audit fixes, the 425-test checkpoint and the proposed merge/freeze sequence. The [next upstream protocol](docs/NEMO_E83_INTEGRATION_PROTOCOL.md) is planned, not an already executed NeMo integration.
+
 ## Current stage: P5 persistence, CLI and offline audit implemented
 
 P1–P3 are merged into main at `5d0c631`; see the [integration record](docs/MERGE_RECORD_P1_P3.md). P5 builds on P4 commit `6e9fe58` (draft PR #4, still unmerged). The existing Runtime, P0 contracts and both environments remain unchanged; the package now exports public run/capture entry points.
@@ -51,7 +53,7 @@ python -m examples.p4_environment_demo
 python -m examples.p5_persistence_demo
 ```
 
-The P1 demo prints diagnostic JSON for real shipment (valid 1.0), a false claim (valid 0.0), a partial tool batch (incomplete, valid 0.0), and a completed shipment before model-budget termination (incomplete, valid 1.0). It is not the future P5 JSONL format.
+The P1 demo prints diagnostic JSON for real shipment (valid 1.0), a false claim (valid 0.0), a partial tool batch (incomplete, valid 0.0), and a completed shipment before model-budget termination (incomplete, valid 1.0). Earlier demos remain diagnostic; formal P5 persistence uses nano-gym.episode/1.
 
 ## Save and audit from any directory
 

@@ -47,9 +47,26 @@ async def audit_episode(episode: StoredEpisode) -> dict:
     check("record_outcome_binding", len(seals) == 1 and all(
         _same(seals[0].payload.get(name), value) for name, value in outcome.items()
     ))
-    decisions = [event.payload.get("decision") for event in events if event.kind == "model_output"]
+    outputs = [event for event in events if event.kind == "model_output"]
+    decisions = [event.payload.get("decision") for event in outputs]
     declared = [asdict(step.decision) for step in episode.script.steps]
     check("script_output_binding", len(decisions) <= len(declared) and _same(decisions, declared[:len(decisions)]))
+    feedback_ok = len(outputs) <= len(episode.script.steps)
+    for output, step in zip(outputs, episode.script.steps):
+        parents = [event for event in events if event.kind == "model_call"
+                   and event.invocation_id == output.invocation_id and event.episode_id == output.episode_id]
+        history = parents[0].payload.get("history") if len(parents) == 1 else None
+        if not isinstance(history, list):
+            feedback_ok = False
+            continue
+        observed = {item.get("tool_call_id") for item in history
+                    if isinstance(item, dict) and item.get("role") == "tool" and isinstance(item.get("tool_call_id"), str)}
+        feedback_ok &= set(step.requires_tool_results) <= observed
+    check("script_feedback_binding", feedback_ok)
+    if snapshot.status == "available":
+        expected_environment = {"order_world/1": "order_fulfillment", "weather_world/1": "simple_tool_call"}.get(snapshot.state_type)
+        check("authority_identity", _same(snapshot.data.get("key"), asdict(record.identity))
+              and task.environment_name == expected_environment)
     current_source = (episode.provenance.implementation_version == IMPLEMENTATION_VERSION
                       and episode.provenance.source_sha256 == source_fingerprint())
     checks["implementation_identity"] = "passed" if current_source else "unobserved"
@@ -81,14 +98,12 @@ async def audit_episode(episode: StoredEpisode) -> dict:
         score["reason"] = "implementation identity differs; do not silently apply a different scorer"
     elif snapshot.status != "available":
         score["reason"] = snapshot.reason or "verification-time authority was not captured"
+    elif checks.get("authority_identity") == "failed":
+        score["reason"] = "saved authority identity contradicts the Episode; do not apply its state"
     else:
         try:
             state = _restore(snapshot)
-            expected_env, verifier = (
-                ("order_fulfillment", OrderVerifier()) if isinstance(state, OrderWorld)
-                else ("simple_tool_call", WeatherVerifier())
-            )
-            check("authority_identity", state.key == record.identity and task.environment_name == expected_env)
+            verifier = OrderVerifier() if isinstance(state, OrderWorld) else WeatherVerifier()
             regraded = await verifier.verify(task.public, task.private, state, snapshot.trace)
             score.update(status="matched" if _same(asdict(regraded), asdict(record.verification)) else "mismatch",
                          recomputed=asdict(regraded))

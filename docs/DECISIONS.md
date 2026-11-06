@@ -55,6 +55,11 @@ The P0 dataclasses remain unchanged. These decisions turn the existing Architect
 | ADR-037: source identity without guessing Git | Package/implementation versions and normalized shipped Python SHA256 are always stored; code_revision is optional caller-declared metadata. Different code means scoring audit unobserved. | ordinary wheel and source-mismatch checks |
 | ADR-038: bounded upstream evidence | New pinned source-function probes use explicit DTO/HTTP doubles. They are distinct from the official suite, full framework integration and historical E8.3 evidence. | SOURCE_COMPARISON.md and actual probe JSON |
 
+## Integration review decisions
+
+- ADR-039: check available authority identity before score eligibility. Mask and source-version mismatch prevent regrading but cannot hide an observable foreign-Episode snapshot. Two controls cover both branches.
+- ADR-040: bind declared script feedback to model input. Match model_output to model_call by invocation identity and verify requires_tool_results against that input History; do not execute the script again. A separate combined timeout/cleanup/persistence control checks the full chain.
+
 ## Limits retained after P5
 
 History remains diagnostic data; verdicts come from recorded events and the derived view. Journal append/snapshot cut mutable aliases but provide no security sandbox or durable integrity guarantee. Seed owns cleanup before a failed seed return; Runner attempts to close successfully returned states. Cancellation and audit-write fault boundaries are documented in P3_RELIABILITY.md; repeated cancellation, hard deadlines, remote recovery and crash-safe storage are not promised.

@@ -51,7 +51,7 @@ append_jsonl 在打开写入前验证待写封套、检查已有全部行，并�
 
 1. Task、Record、Journal 与权威快照的 Episode 身份，以及公开输入与 episode_start 的绑定。
 2. Record 的执行摘要、评分、主 Failure、Cleanup 是否与 episode_end 一致。
-3. 实际 model_output 是否是所保存脚本的输出前缀。
+3. 实际 model_output 是否是所保存脚本的输出前缀；requires_tool_results 是否已存在于同一 invocation 的模型输入 History。
 4. 用原 Journal 重新投影，与保存的 Trace 比较；独立 HealthChecker 再检查 Journal/Trace，并与原 Health 对照。
 5. 保存的 Verifier 输入 trace 是否对应 verify_started 时的 Journal 前缀。
 6. 当前实现哈希匹配、原分数有效且快照可用时，用相同固定 scoring_rule 恢复状态并重算完整 VerificationResult。
@@ -103,4 +103,4 @@ Verifier 保留为显式依赖，比早期三参数示意多一个参数。没�
 
 再做两个独立改动：只删除 Trace 的执行记录；只删除权威回执。前者应能保持评分 matched 但使证据审计 failed；后者应使评分 mismatch。最后说明为什么同时改写全部来源并让其一致，超出了本项目的真实性保证。
 
-工程结果、源码对照与未执行的外部验证见 P5_VALIDATION.md 和 SOURCE_COMPARISON.md。个人理解需要独立解释，不能由 421 项测试代替。
+工程结果、源码对照与未执行的外部验证见 P5_VALIDATION.md 和 SOURCE_COMPARISON.md。个人理解需要独立解释，不能由测试数量代替。
