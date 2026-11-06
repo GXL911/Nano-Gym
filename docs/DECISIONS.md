@@ -25,9 +25,18 @@ The P0 dataclasses remain unchanged. These decisions turn the existing Architect
 | ADR-022: prefix and final projection | Verifier receives the current Journal prefix. Final trajectory also contains verification/close/end receipts. Projector failure yields an explicitly failed view, retains scoring and raw events, and cannot be healthy. | prefix, silent-loss and projector-crash tests |
 | ADR-023: scoped integrity verdict | Four enabled checks cover recorded facts, projection, correlation and lifecycle receipts. They do not implement NeMo's policy-model/token-health catalog; complete evidence for a recorded model failure can be healthy in this scope. | fixed-source audit and model-failure test |
 
-## Limits retained for P3–P5
+## P3 implementation decisions
 
-History remains diagnostic data; P2 verdicts come from recorded events and the derived view. Journal append/snapshot cut mutable aliases but provide no security sandbox or durable integrity guarantee. Seed owns cleanup of resources allocated before a failed seed return; Runner closes successfully returned states. A single cancellation close attempt is tested; repeated cancellation, hard deadlines, remote recovery and crash-safe storage are not promised.
+| Decision | Behavior and reason | Evidence / source |
+|---|---|---|
+| ADR-024: cooperative per-call deadlines | Optional generate/execute/verify/close timeouts default to None. asyncio.timeout.expired distinguishes our deadline from a callee TimeoutError. No retry/rollback or hard process deadline. | timeout classification, late-return and partial-side-effect tests; official Python asyncio docs |
+| ADR-025: Close independent of audit availability | Move post-seed journal writes into cleanup protection. Attempt Close even when close_started cannot be recorded. Propagate critical audit failure after cleanup; add a note instead of replacing an active error/cancellation. | two initially failing Journal injections and primary/secondary-error tests |
+| ADR-026: external cancellation stays cancellation | Attempt Close, propagate CancelledError, do not write a fabricated completion receipt. Tests capture the partial Journal and classify completeness as unobserved. | seven cancellation phase/failure combinations plus cleanup-audit-error cases |
+| ADR-027: record configured limits | episode_start records call budgets and optional timeout values. They are not added to model History. | independent matrix counters and logged-limit assertions |
+
+## Limits retained for P4–P5
+
+History remains diagnostic data; verdicts come from recorded events and the derived view. Journal append/snapshot cut mutable aliases but provide no security sandbox or durable integrity guarantee. Seed owns cleanup before a failed seed return; Runner attempts to close successfully returned states. Cancellation and audit-write fault boundaries are documented in P3_RELIABILITY.md; repeated cancellation, hard deadlines, remote recovery and crash-safe storage are not promised.
 
 The public/private separation is an API/data-flow boundary in a trusted process, not a security sandbox. State remains inspectable after close; modifying the object returned by run_detailed does not re-run verification.
 

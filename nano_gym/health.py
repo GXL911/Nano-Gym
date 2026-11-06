@@ -100,7 +100,7 @@ class HealthChecker:
             if verified and not same(verified[0].payload["result"], seal.payload["verification"]):
                 finding("verification_evidence_conflict", seal.event_id)
             closed = [event for event in events if event.kind == "close_result"]
-            if closed and (closed[0].payload["status"] == "failed") != bool(seal.payload["cleanup_failures"]):
+            if closed and (closed[0].payload["status"] in ("failed", "timeout")) != bool(seal.payload["cleanup_failures"]):
                 finding("cleanup_evidence_conflict", seal.event_id)
 
         if trajectory is None:

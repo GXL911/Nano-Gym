@@ -7,6 +7,7 @@ from nano_gym.contracts import ExecutionSummary, ModelDecision, PublicTask
 from nano_gym.environment import Environment
 from nano_gym.events import EventJournal
 from nano_gym.model import ModelSession
+from nano_gym.timeouts import CallTimeoutError, await_call, validate_timeout
 from nano_gym.tools import ToolExecutor, not_executed
 
 
@@ -20,12 +21,13 @@ class HarnessResult:
 
 
 class AgentHarness:
-    def __init__(self, max_model_calls: int = 8, max_tool_calls: int = 16):
+    def __init__(self, max_model_calls: int = 8, max_tool_calls: int = 16, *, model_timeout_s: float | None = None):
         for count in (max_model_calls, max_tool_calls):
             if type(count) is not int or count < 0:
                 raise ValueError("call budgets must be non-negative integers")
         self.max_model_calls = max_model_calls
         self.max_tool_calls = max_tool_calls
+        self.model_timeout_s = validate_timeout(model_timeout_s)
 
     async def run(
         self, public: PublicTask, model: ModelSession, state: object,
@@ -64,10 +66,12 @@ class AgentHarness:
                 invocation_id = f"model-{model_calls}"
                 record("model_call", {"history": history, "tools": tools})
                 try:
-                    decision = await model.generate(deepcopy(history), deepcopy(tools))
+                    decision = await await_call(
+                        lambda: model.generate(deepcopy(history), deepcopy(tools)), self.model_timeout_s, "model",
+                    )
                 except Exception as exc:
                     record("model_error", {"error_type": type(exc).__name__, "error_message": str(exc)})
-                    return finish("failed", "model_error", error=exc)
+                    return finish("failed", "model_timeout" if isinstance(exc, CallTimeoutError) else "model_error", error=exc)
                 if not isinstance(decision, ModelDecision):
                     record("model_error", {"error_type": "TypeError", "returned_type": type(decision).__name__,
                                            "error_message": "model must return ModelDecision"})
@@ -105,11 +109,11 @@ class AgentHarness:
                     )
                     history.append(observation.to_history())
                     record("tool_result", asdict(observation), decision.model_call_id, call.tool_call_id)
-                    if observation.status == "outcome_unknown":
+                    if observation.status in ("outcome_unknown", "timeout"):
                         for pending in decision.tool_calls[index + 1:]:
                             skip(pending, "EpisodeStopped", "earlier tool outcome is unknown", decision.model_call_id)
                         return replace(
-                            finish("failed", "tool_execution_error"),
+                            finish("failed", "tool_timeout" if observation.status == "timeout" else "tool_execution_error"),
                             error_type=observation.error_type,
                             error_reason=observation.error_message,
                         )
