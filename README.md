@@ -2,7 +2,7 @@
 
 Teaching implementation, modeled after the **core contracts** (not full API compatibility) of NVIDIA NeMo Gym v0.7.0. The design baseline is [`docs/ARCHITECTURE_CONTRACT_v0.1.md`](docs/ARCHITECTURE_CONTRACT_v0.1.md).
 
-## Current stage: P0 complete (P0-A through P0-D)
+## Current stage: P1 order execution implemented
 
 | Stage | Status | Scope |
 |---|---|---|
@@ -10,23 +10,52 @@ Teaching implementation, modeled after the **core contracts** (not full API comp
 | P0-B | Complete | `ToolCall`, `ModelDecision`, ordered multi-tool requests |
 | P0-C | **Complete** | `VerificationResult`: scored/unscored, mask validity, reward/components constraints |
 | P0-D | **Complete** | `EpisodeRecord`, outcome XOR, execution/failure validation, explicit evidence |
-| P1 | Not started | Episode runner, harness, environment, verifier |
+| P1 | Implemented | Scripted sessions, ordered tools, order state, independent verifier, lifecycle and boundary tests |
+| P2–P5 | Planned | Event evidence, systematic reliability, second environment, JSONL/CLI/source comparison |
 
 ## Install and run (Python 3.11+)
 
-```bash
+```powershell
 python -m venv .venv
+# PowerShell (no activation required)
+.\.venv\Scripts\python.exe -m pip install -e '.[dev]'
+.\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\python.exe -m examples.p1_order_demo
+```
+
+On Linux/macOS:
+
+```bash
 source .venv/bin/activate
 python -m pip install -e '.[dev]'
 
-# Complete P0 test suite
+# Complete P0 + P1 test suite
 python -m pytest -q
 
 # Show scored failure vs unscoreable sample
 python examples/p0c_demo.py
 
-# Expected: all tests pass (173 tests at initial P0-D delivery)
+python -m examples.p1_order_demo
 ```
+
+The P1 demo prints diagnostic JSON for real shipment (valid 1.0), a false claim (valid 0.0), a partial tool batch (incomplete, valid 0.0), and a completed shipment before model-budget termination (incomplete, valid 1.0). It is not the future P5 JSONL format.
+
+```python
+from nano_gym.engine import EpisodeRunner
+from nano_gym.environments.order_fulfillment import OrderEnvironment, OrderVerifier, order_task
+from nano_gym.model import ScriptedModel
+from nano_gym.contracts import ModelDecision
+
+# Inside an async function: final text alone cannot change the World.
+record = await EpisodeRunner(OrderEnvironment(), OrderVerifier()).run(
+    order_task(), ScriptedModel([ModelDecision("m1", final_text="Shipped!")]),
+)
+assert record.verification.reward == 0.0
+```
+
+`model_calls` counts attempted generation calls. `tool_calls` counts requests entering the executor, including rejected arguments, not successful tool executions. `run_detailed()` additionally returns the closed state and debug History for inspection; it does not create canonical evidence. P1 leaves `trajectory` and `evidence_health` as `None`.
+
+Start learning with [order state and tool order](docs/P1_WALKTHROUGH.md). See [concrete P1–P5 task cards and source mapping](docs/PHASE_TASKS.md), [implementation decisions](docs/DECISIONS.md), and [validation evidence](docs/P1_VALIDATION.md).
 
 P0-D enforces exactly one of VerificationResult or EpisodeFailure, preserves cleanup failures as secondary information, and does not fabricate trajectory/evidence health.
 
@@ -36,6 +65,6 @@ A failed **agent** can receive a valid `reward=0.0`; an unavailable **measuremen
 
 For original sources and rationale, read [`docs/P0C_DESIGN_NOTE.md`](docs/P0C_DESIGN_NOTE.md).
 
-## Planned repository
+## Repository
 
-GitHub repository: `https://github.com/GXL911/Nano-Gym.git`. P0 is complete. P1 (the runner and environment execution) has not started yet.
+GitHub repository: `https://github.com/GXL911/Nano-Gym.git`. P1 covers the order environment. G01 still requires P4's second environment; evidence integrity and full v0.1 acceptance remain pending. The public `gym.run(...)` facade and CLI remain P5 work; the current entry point is `EpisodeRunner.run(task, model)`.

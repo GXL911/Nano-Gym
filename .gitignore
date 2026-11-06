@@ -9,3 +9,5 @@ htmlcov/
 .ruff_cache/
 outputs/
 .env
+build/
+dist/

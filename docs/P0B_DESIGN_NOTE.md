@@ -1,6 +1,6 @@
 # Nano-Gym P0-B — ToolCall / ModelDecision 设计记录
 
-**状态：已实现且已测试。** 本记录不改变 Architecture Contract v0.1。P0-C、P0-D 仍为 TODO。
+**历史阶段记录：P0-B 已实现且已测试。** 以下记录保留 P0-B 当时的讨论；当前 P0-C、P0-D 已完成，P1 状态见 README。本记录不改变 P0 契约。
 
 ## 1. 本次真正负责什么？
 

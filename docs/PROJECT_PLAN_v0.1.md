@@ -2,11 +2,11 @@
 
 **项目性质**：nano-vLLM 式的教学型机制复现。目标不是做另一个通用框架，而是独立实现一个真正能跑通 Task→Agent→Environment→Verification→Evidence 的 Evaluation Kernel。  
 **参照**：NeMo Gym v0.7.0（固定）；Inspect AI、verifiers v1、τ²-Bench（接口与评分思想参考，不要求二进制或 API 兼容）。  
-**交付状态**：本文件是实现规划，不代表代码已经完成。
+**当前状态（2026-11-06）**：P0 已完成；P1 订单执行在当前分支实现，见 [验证记录](P1_VALIDATION.md)。P2–P5 仍为计划。[具体任务卡](PHASE_TASKS.md) 补充每个阶段的文件、资料依据、反例与出口条件；以下保留原路线，示意目录不是已完成文件清单。
 
 ## 1. 为什么要做、怎样算成功
 
-之前 E2–E8.3 已经证明能跟随现有代码复现实验，但“读懂别人写的代码”与“自己设计可运行的系统”之间仍有差距。Nano-Gym 的学习方法将变为：**先提出行为与不变量 → 自己编写最小实现 → 运行负例 → 对照 NeMo Gym 原始源码 → 给出设计说明**。
+之前讨论了 E2–E8.3，但所供导出缺少可独立核验的 E8.3 最终执行输出，详见合同末尾的证据说明。“读懂别人写的代码”与“自己设计可运行的系统”之间仍有差距。Nano-Gym 的学习方法为：**先提出行为与不变量 → 自己编写最小实现 → 运行负例 → 对照 NeMo Gym 原始源码 → 给出设计说明**。
 
 完成的证据不是文件数量，而是：不看源码也能画出完整调用链、能处理业务失败/基础设施失败/测量失败、能重现实验 E8.3 的证据差异并确保本项目的标准轨迹不静默遗漏。
 
@@ -26,7 +26,7 @@
 | 阶段 | 任务 | 关键代码 | 验收 Gate | 本阶段**不做** |
 |---|---|---|---|---|
 | P0 · Contract | 固定 Task / Identity / Result / Events 契约 | `contracts.py` | 数据结构可序列化、私有目标未暴露、样例有效 | 正式业务逻辑 |
-| P1 · Vertical Slice | 在订单环境执行两个工具并返回评分 | `engine.py`, `harness.py`, `environment.py`, `model.py`, `verifier.py` | G01、G02、G03、G04、G11 | 网络、并行、泛化插件 |
+| P1 · Vertical Slice | 在订单环境执行两个工具并返回评分 | `engine.py`, `harness.py`, `environment.py`, `model.py`, `tools.py`, `verifier.py` | G02、G03、G04、G11、订单范围 G12；G01 在 P4 最终验收 | 网络、并行、泛化插件 |
 | P2 · Evidence | 记录 Model/Tool Event，投影 Trajectory | `events.py`, `trajectory.py`, `health.py` | G05、G08、G09、G13 | 训练 Token Ledger、复杂 Message DAG |
 | P3 · Reliability | Verifier Mask、Cleanup、失败终止 | `engine.py`, `contracts.py` | G06、G07、G14 | Crash recovery、分布式事务 |
 | P4 · Second Environment | 只通过 Env 实现第二类任务 | `environments/simple_tool_call.py` | G01、G12、同一 Kernel 支持两种 Verifier | LLM Judge、外部天气 API |
@@ -53,9 +53,6 @@ nano-gym/
 │   ├── trajectory.py
 │   ├── health.py
 │   └── storage.py
-├── environments/
-│   ├── order_fulfillment.py
-│   └── simple_tool_call.py
 ├── tests/
 │   ├── test_contracts.py
 │   ├── test_order_vertical_slice.py
@@ -73,7 +70,7 @@ nano-gym/
 └── outputs/  # gitignore
 ```
 
-目录是最终预期形态；开发时**只创建该阶段需要的文件**。为了不把抽象设计与真实实现割裂，P1 开始时可先用少量文件跑通纵向切片，再根据职责拆分。
+目录是最终预期形态；内置 Environment 实际放在 `nano_gym/environments/`，使 `nano_gym*` 包发现规则能够安装它们。开发时**只创建该阶段需要的文件**。P1 从少量文件跑通纵向切片，再根据职责拆分。
 
 ## 5. 确切的首轮迭代任务
 
@@ -97,7 +94,7 @@ nano-gym/
 
 ### Iteration 3 — Trace 不能偷偷丢事实（P2）
 
-**你写**：`TrajectoryProjector` 根据 `(episode_id, invocation_id, tool_call_id)` 关联事件；`HealthChecker` 读取投影结果；故意破坏一个执行事件或精确关联 ID。
+**你写**：`TrajectoryProjector` 根据 `(episode_id, invocation_id, tool_call_id)` 关联事件；`HealthChecker` 同时读取原始 Journal 快照与投影结果，独立核对；保持 Journal 不变，故意破坏轨迹中的执行记录或精确关联 ID。
 
 **必须得出**：缺失记录产生 `unobserved` 或明确的 `projection_missing_tool_execution` Finding；冲突产生 `unhealthy`；不能自动返回“工具成功率100%”。
 
@@ -146,7 +143,7 @@ nano-gym/
 
 ## 9. 未来路线（非 v0.1 验收范围）
 
-- **v0.2 Reliable Execution**：取消、超时、有限重试、分离 Attempt 归属、分批执行及基本 Aggregation、真正独立的两种 Episode State。
+- **v0.2 Reliable Execution**：在 v0.1 已有状态隔离基础上扩展取消、超时、有限重试、Attempt 归属、分批执行及基本 Aggregation；具体范围另行审查。
 - **v0.3 Service Boundary**：FastAPI 拆分可选，真实 Model Adapter，直接 HTTP 工具访问，协议和传输错误分类。
 - **后续可选 RL Study**：认识 Prompt / Generation Token IDs、Logprobs、On-policy lineage 等训练数据要求；只做示例导出，不在没有精确 token 来源时冒称支持 VERL 或 GRPO 训练。
 
