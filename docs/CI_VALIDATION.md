@@ -26,6 +26,8 @@ Tests 随 push/PR 运行。R1 在相关脚本或工作流的 PR/main push 时运
 
 R1 checkout 固定 upstream SHA，安装原 frozen lock，检查实际依赖，再运行原类型与真实应用，使用本地 loopback HTTP。模型端为确定性脚本；单进程 uvicorn 启动和六例调度由实验负责。调用真实 Collector 规范化、capture 合并、投影和 Health 函数；不测试分布式 launcher、批量调度/cache CLI 或在线模型能力。
 
+固定上游 pyproject 明示 exclude-dependencies，主动裁剪 mlflow 的部分依赖。工作流保留普通 uv pip check 的原始非零结果，再按原声明核对：明确排除项另列 intentional_missing，任何未声明的缺依赖或版本冲突仍失败。不会修改上游 lock 或把这些警告隐去。
+
 所有 action 固定 commit。工作流仅 contents:read，不需要模型密钥。无论安装、实验或断言在哪一步失败，都尝试上传日志和已产生的原始文件。失败样本不删改为成功；下一次运行有独立 run-id/attempt。
 
 ## Windows 回读 Actions 产物

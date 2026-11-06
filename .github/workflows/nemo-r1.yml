@@ -8,6 +8,7 @@ on:
       - 'experiments/nemo_r1_integration.py'
       - 'experiments/r1_wire.py'
       - 'tools/validate_r1_evidence.py'
+      - 'tools/check_nemo_dependencies.py'
   push:
     branches: [main]
     paths:
@@ -15,6 +16,7 @@ on:
       - 'experiments/nemo_r1_integration.py'
       - 'experiments/r1_wire.py'
       - 'tools/validate_r1_evidence.py'
+      - 'tools/check_nemo_dependencies.py'
 
 permissions:
   contents: read
@@ -54,7 +56,11 @@ jobs:
           set -o pipefail
           python -m pip install uv==0.13.7
           uv sync --project upstream --frozen --no-dev --python 3.13.14 2>&1 | tee r1-logs/install.log
-          uv pip check --python "$UV_PROJECT_ENVIRONMENT/bin/python" 2>&1 | tee r1-logs/dependency-check.log
+          set +e
+          uv pip check --python "$UV_PROJECT_ENVIRONMENT/bin/python" 2>&1 | tee r1-logs/dependency-check-raw.log
+          echo "${PIPESTATUS[0]}" > r1-logs/dependency-check-raw-exit.txt
+          set -e
+          "$UV_PROJECT_ENVIRONMENT/bin/python" tools/check_nemo_dependencies.py upstream/pyproject.toml --report r1-logs/dependency-policy.json
       - name: Run six real-component cases
         run: |
           set -o pipefail
