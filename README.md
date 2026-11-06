@@ -2,11 +2,11 @@
 
 Teaching implementation, modeled after the **core contracts** (not full API compatibility) of NVIDIA NeMo Gym v0.7.0. The design baseline is [`docs/ARCHITECTURE_CONTRACT_v0.1.md`](docs/ARCHITECTURE_CONTRACT_v0.1.md).
 
-The [P0–P5 integration review](docs/INTEGRATION_REVIEW_v0.1.md) records two audit fixes, the 425-test checkpoint and the proposed merge/freeze sequence. The [next upstream protocol](docs/NEMO_E83_INTEGRATION_PROTOCOL.md) is planned, not an already executed NeMo integration.
+The [v0.1 delivery record](docs/V0_1_DELIVERY.md) is the current integration entry point. Historical stage reports retain their original commit/test results. The [upstream experiment protocol](docs/NEMO_E83_INTEGRATION_PROTOCOL.md) fixes the separate NeMo verification scope.
 
-## Current stage: P5 persistence, CLI and offline audit implemented
+## Teaching v0.1: P0–P5 integrated
 
-P1–P3 are merged into main at `5d0c631`; see the [integration record](docs/MERGE_RECORD_P1_P3.md). P5 builds on P4 commit `6e9fe58` (draft PR #4, still unmerged). The existing Runtime, P0 contracts and both environments remain unchanged; the package now exports public run/capture entry points.
+P4 and P5 merged into main through PRs #4/#5; the combined implementation commit is `0123620`. Full regression: 425 passed, including the two final offline-audit fixes. Both environments support ordinary wheel installation, run, JSONL round-trip and offline audit. See [CHANGELOG](CHANGELOG.md) and [delivery evidence](docs/V0_1_DELIVERY.md).
 
 | Stage | Status | Scope |
 |---|---|---|
