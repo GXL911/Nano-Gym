@@ -129,8 +129,8 @@ nano-gym/
 
 ## 7. 环境与版本控制
 
-- Python：当前 WSL2 可使用 3.13；执行项目自有 `.venv`，不使用 `~/Gym/.venv` 作为项目长期依赖目录。
-- 必需第三方：`pytest`、可选 `pydantic>=2`（推荐只在外部 JSON 边界使用）。其余使用标准库 `dataclasses`, `typing.Protocol`, `asyncio`, `json`。
+- Python：Nano-Gym 在 Windows 使用项目自有 `.venv`，支持 Python 3.11+；Actions 验证 Windows/Ubuntu × 3.11/3.12。固定 NeMo 实验在独立的 Ubuntu Actions runner 使用其要求的 Python 3.13.14，Windows 负责开发与证据回读；不再把本地 WSL 安装作为项目主线，见 [CI 分工](CI_VALIDATION.md)。
+- 当前教学包没有运行时第三方依赖，开发检查使用 `pytest`。外部 NeMo 实验使用其独立固定依赖；不把它们引入教学环境。核心使用标准库 `dataclasses`, `typing.Protocol`, `asyncio`, `json`。
 - 首次提交固定源码参考：NeMo Gym `v0.7.0` 的 Commit；nano-vLLM / Inspect AI / verifiers / τ²-Bench 的参考 Commit。当前计划对后四者的 GitHub `main` 只是阅读，不声称固定不变。
 - 每次 Milestone 结束更新 `docs/DECISIONS.md`：设计决定、替代方案、事实依据、尚未覆盖的失败案例。
 - 不复制 NeMo Gym 大段代码或未经标注的测试内容。我们自己实现机制，使用源码作对照。

@@ -63,7 +63,7 @@ for index, call in enumerate(decision.tool_calls):
 
 close 设置的是 closed 生命周期标志，保留业务状态供教学检查。重复 close 是本地幂等操作；关闭后不能继续执行工具。
 
-run 返回 EpisodeRecord；run_detailed 另外提供 state 和 HarnessResult，用于查看上面的表与 History。P1 checkpoint 的 trajectory/evidence_health 都是 None；当前 P2 分支已从真实 Journal 构建它们，并额外返回 Journal 快照。调试 History 与可核对的证据来源仍需区分。
+run 返回 EpisodeRecord；run_detailed 另外提供 state 和 HarnessResult，用于查看上面的表与 History。P1 checkpoint 的 trajectory/evidence_health 都是 None；当前整合版已包含 P2，会从真实 Journal 构建它们，并额外返回 Journal 快照。调试 History 与可核对的证据来源仍需区分。
 
 ## 6. 运行现有四个例子
 
@@ -73,7 +73,7 @@ run 返回 EpisodeRecord；run_detailed 另外提供 state 和 HarnessResult，�
 .\.venv\Scripts\python.exe -m examples.p1_order_demo
 ```
 
-输出包括真实发货、假声称、工具预算截断、目标完成后模型预算停止。每条都有 World、EpisodeRecord 和 debug_history。该 JSON 是教学检查输出，不是未来 P5 存储格式。
+输出包括真实发货、假声称、工具预算截断、目标完成后模型预算停止。每条都有 World、EpisodeRecord 和 debug_history。该 JSON 是教学检查输出；当前 [P5](P5_PERSISTENCE_AND_AUDIT.md) 已另行实现正式封套，早期示例并未改成该格式。
 
 ## 7. 留给你独立预测的迁移练习
 

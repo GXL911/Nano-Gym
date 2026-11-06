@@ -2,7 +2,7 @@
 
 Teaching implementation, modeled after the **core contracts** (not full API compatibility) of NVIDIA NeMo Gym v0.7.0. The design baseline is [`docs/ARCHITECTURE_CONTRACT_v0.1.md`](docs/ARCHITECTURE_CONTRACT_v0.1.md).
 
-The [v0.1 delivery record](docs/V0_1_DELIVERY.md) is the current integration entry point. Historical stage reports retain their original commit/test results. The [upstream experiment protocol](docs/NEMO_E83_INTEGRATION_PROTOCOL.md) fixes the separate NeMo verification scope.
+The [v0.1 delivery record](docs/V0_1_DELIVERY.md) is the current integration entry point. The Chinese [P0–P5 learning path and completion review](docs/LEARNING_PATH.md) separates engineering completion from individual understanding. Historical stage reports retain their original commit/test results. The [upstream experiment protocol](docs/NEMO_E83_INTEGRATION_PROTOCOL.md) fixes the separate NeMo verification scope.
 
 Development stays on Windows. [CI validation](docs/CI_VALIDATION.md) separates the portable teaching tests from the fixed NeMo experiment on an Ubuntu Actions runner. Both workflows upload evidence, including partial logs on failure; the downloaded R1 bundle can be validated on Windows without installing NeMo.
 
@@ -10,7 +10,7 @@ Development stays on Windows. [CI validation](docs/CI_VALIDATION.md) separates t
 
 ## Teaching v0.1: P0–P5 integrated
 
-P4 and P5 merged into main through PRs #4/#5; the combined implementation commit is `0123620`. Full regression: 425 passed, including the two final offline-audit fixes. Both environments support ordinary wheel installation, run, JSONL round-trip and offline audit. See [CHANGELOG](CHANGELOG.md) and [delivery evidence](docs/V0_1_DELIVERY.md).
+P4 and P5 merged into main through PRs #4/#5; the combined implementation commit is `0123620`. Tag `v0.1.0` freezes the 425-test teaching checkpoint, including the two final offline-audit fixes. The integrated main at `c9ab11f` passes 427 tests: those 425 plus two R1 HTTP-recorder tests. Both environments support ordinary wheel installation, run, JSONL round-trip and offline audit. See [CHANGELOG](CHANGELOG.md) and [delivery evidence](docs/V0_1_DELIVERY.md).
 
 | Stage | Status | Scope |
 |---|---|---|
@@ -44,11 +44,11 @@ On Linux/macOS:
 source .venv/bin/activate
 python -m pip install -e '.[dev]'
 
-# Complete P0 + P1 test suite
+# Complete P0–P5 regression and R1 recorder tests
 python -m pytest -q
 
 # Show scored failure vs unscoreable sample
-python examples/p0c_demo.py
+python -m examples.p0c_demo
 
 python -m examples.p1_order_demo
 python -m examples.p2_evidence_demo
@@ -93,7 +93,7 @@ assert record.verification.reward == 0.0
 
 The P2 demo runs invalid JSON with an independent Environment dispatch count of zero, then removes tool records from a copied trajectory. The intact view is healthy; the damaged view is unhealthy. It also shows a successful state score retained alongside unhealthy projection evidence. These four enabled checks cover recorded facts and projection integrity, not NeMo Gym's full policy-model/token health catalog.
 
-Start learning with [order state and tool order](docs/P1_WALKTHROUGH.md). See [concrete P1–P5 task cards and source mapping](docs/PHASE_TASKS.md), [implementation decisions](docs/DECISIONS.md), and [validation evidence](docs/P1_VALIDATION.md).
+Start with the [P0–P5 learning path](docs/LEARNING_PATH.md), [P0 foundations in Chinese](docs/P0_FOUNDATIONS.md), then [order state and tool order](docs/P1_WALKTHROUGH.md). The [annotated saved Episode](docs/EPISODE_WALKTHROUGH.md) connects the phases through an actual invalid-JSON-then-repair run. See [concrete P1–P5 task cards and source mapping](docs/PHASE_TASKS.md), [implementation decisions](docs/DECISIONS.md), and [validation evidence](docs/P1_VALIDATION.md).
 
 For P2, read the [fixed-version source audit](docs/SOURCE_AUDIT_P1_P2.md) and [adversarial validation record](docs/P2_VALIDATION.md).
 

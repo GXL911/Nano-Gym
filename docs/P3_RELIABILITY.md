@@ -91,4 +91,4 @@ Seed 在返回状态以前分配的部分资源，由 Seed 实现自己负责失
 
 先独立写预期：reserve 成功，ship 已修改状态但在返回前超时，随后 Close 也超时。World、执行状态、Reward、Mask、Cleanup 和 Evidence Health 分别怎样？再把条件改成“Verifier 也超时”，只比较评分通道有什么变化。
 
-工程测试支持这些明确行为；个人理解和对陌生环境的迁移仍需分别验收。P4 的第二环境、P5 的存储/CLI 尚未实现。
+工程测试支持这些明确行为；个人理解和对陌生环境的迁移仍需分别验收。P3 当时尚未实现的后续阶段现已整合：[P4 第二环境](P4_ACTION_SCORING.md)、[P5 存储/CLI](P5_PERSISTENCE_AND_AUDIT.md)。本阶段的原测试与故障矩阵仍是历史 checkpoint 的证据。

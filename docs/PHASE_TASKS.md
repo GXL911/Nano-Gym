@@ -31,7 +31,7 @@ Gate：G02/G03/G04/G11、订单范围 G12。G05 的不派发、G06/G07 的基础
 
 学习验收：先阅读 P1_WALKTHROUGH.md 的状态表，再独立预测错误顺序与预算截断；工程通过不代替个人理解验收。
 
-## P2：Evidence Integrity（当前分支已实现）
+## P2：Evidence Integrity（已合入 main）
 
 目标：每条已知执行事实在标准轨迹中有准确表示或明确 Gap；由独立检查发现遗漏。
 
@@ -48,7 +48,7 @@ Gate：G02/G03/G04/G11、订单范围 G12。G05 的不派发、G06/G07 的基础
 
 本轮实际实施和反例见 [P2_VALIDATION.md](P2_VALIDATION.md)。NeMo Health 按设计只读 canonical trajectory；Nano 的 Journal/Trace 双输入属于本项目的额外完整性检查，详见资料审查。
 
-## P3：Reliability（当前分支已实现）
+## P3：Reliability（已合入 main）
 
 目标：系统化验证失败时哪些状态、分数与证据仍可相信。
 
@@ -63,7 +63,7 @@ Gate：G02/G03/G04/G11、订单范围 G12。G05 的不派发、G06/G07 的基础
 
 实际完成内容见 [P3_RELIABILITY.md](P3_RELIABILITY.md) 与 [P3_VALIDATION.md](P3_VALIDATION.md)。故障矩阵新增 69 项检查，并修复 Journal 写入失败可能跳过 Close 的两条路径。局部超时默认为 None；外部取消继续传播，不制造完整记录。
 
-## P4：第二环境（当前分支已实现）
+## P4：第二环境（已合入 main）
 
 目标：固定天气表的动作型任务，与订单共用核心 Runtime。
 
@@ -78,7 +78,7 @@ Gate：G02/G03/G04/G11、订单范围 G12。G05 的不派发、G06/G07 的基础
 
 本轮主要核查固定 NeMo example_single_tool_call 及其 verifier fixture，并明确意图评分与本项目行动回执评分的任务定义不同。实际实现、回执关联、G01/G12 与边界见 [P4_ACTION_SCORING.md](P4_ACTION_SCORING.md) 和 [P4_VALIDATION.md](P4_VALIDATION.md)。未修改核心 Runtime，τ²-Bench 不作为本轮已执行的复现实验。
 
-## P5：保存、运行入口与源码对照（当前分支已实现）
+## P5：保存、运行入口与源码对照（已合入 main）
 
 目标：另一个人可按 README 独立安装、执行、回读并审计结果。
 
@@ -90,7 +90,7 @@ Gate：G02/G03/G04/G11、订单范围 G12。G05 的不派发、G06/G07 的基础
 
 验收：G10 及全部 G01–G14；最终安装验证、统一 CLI、源码对照与限制说明齐全。达到条件后冻结 v0.1，再判断下一版本。
 
-实际实现见 [协议与学习说明](P5_PERSISTENCE_AND_AUDIT.md)、[P5 验收](P5_VALIDATION.md) 和 [固定源码对照](SOURCE_COMPARISON.md)。保存 Verifier 入口的权威快照而非 Close 后 World；公开 facade 使用显式 verifier 参数。本地完整回归 421 项，通过普通 wheel 在全新环境仓库外完成两个任务的写出/回读/审计。NeMo 仅执行明确带 DTO/HTTP 替身的固定函数体探针，完整服务/capture 路径与历史 E8.3 不冒充已经验收；PR 合并和发布另行记录。
+实际实现见 [协议与学习说明](P5_PERSISTENCE_AND_AUDIT.md)、[P5 验收](P5_VALIDATION.md) 和 [固定源码对照](SOURCE_COMPARISON.md)。保存 Verifier 入口的权威快照而非 Close 后 World；公开 facade 使用显式 verifier 参数。P5 首轮 421 项是原提交的历史结果；整合修复后教学冻结为 425 项，加入两项 R1 记录器检查的 main 为 427 项。P4/P5 已合并、v0.1.0 已固定。NeMo 后续已完成真实组件的六例集成实验，范围与路径差异见 [R1](R1_ACTIONS_RESULTS.md)；这仍不是完整官方套件运行，也不补认证历史 E8.3。
 
 ## 每阶段提交时保留的三类成果
 
