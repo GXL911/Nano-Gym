@@ -1,6 +1,6 @@
 # P1–P5 具体实施卡与资料依据
 
-这份文件细化 PROJECT_PLAN_v0.1.md 的实施任务；Architecture Contract 与 P0 已有契约继续作为边界。P1–P3 已在本分支实现，P4/P5 仍为计划。[P2 资料审查](SOURCE_AUDIT_P1_P2.md) 区分官方文档、源码/测试阅读和本项目实测。
+这份文件细化 PROJECT_PLAN_v0.1.md 的实施任务；Architecture Contract 与 P0 已有契约继续作为边界。P1–P3 已合入 main，P4 在当前分支实现，P5 仍为计划。合并与基线验证见 [整合记录](MERGE_RECORD_P1_P3.md)；[P2 资料审查](SOURCE_AUDIT_P1_P2.md) 区分官方文档、源码/测试阅读和本项目实测。
 
 ## 资料怎样使用
 
@@ -63,7 +63,7 @@ Gate：G02/G03/G04/G11、订单范围 G12。G05 的不派发、G06/G07 的基础
 
 实际完成内容见 [P3_RELIABILITY.md](P3_RELIABILITY.md) 与 [P3_VALIDATION.md](P3_VALIDATION.md)。故障矩阵新增 69 项检查，并修复 Journal 写入失败可能跳过 Close 的两条路径。局部超时默认为 None；外部取消继续传播，不制造完整记录。
 
-## P4：第二环境（P3 后）
+## P4：第二环境（当前分支已实现）
 
 目标：固定天气表的动作型任务，与订单共用核心 Runtime。
 
@@ -74,13 +74,16 @@ Gate：G02/G03/G04/G11、订单范围 G12。G05 的不派发、G06/G07 的基础
 
 验收：G01/G12。新增 Environment、Verifier、Fixture 即可运行；若需业务专用 Runner 分支，先修正抽象再重新验收两个环境。
 
-资料：Architecture §8 的动作型环境；P2 验证前证据接口；τ²-Bench 的状态/行动评分区分，开发时固定并记录具体参考 commit，不宣称其复现。
+资料：Architecture §8 的动作型环境、P2 验证前证据接口、固定版本 NeMo example_single_tool_call 源码与 fixture。其他框架的按需对照留在 P5 固定来源后处理。
+
+本轮主要核查固定 NeMo example_single_tool_call 及其 verifier fixture，并明确意图评分与本项目行动回执评分的任务定义不同。实际实现、回执关联、G01/G12 与边界见 [P4_ACTION_SCORING.md](P4_ACTION_SCORING.md) 和 [P4_VALIDATION.md](P4_VALIDATION.md)。未修改核心 Runtime，τ²-Bench 不作为本轮已执行的复现实验。
 
 ## P5：保存、运行入口与源码对照（P4 后）
 
 目标：另一个人可按 README 独立安装、执行、回读并审计结果。
 
 1. storage.py：每 Episode 一条 JSONL 封套，保存 EpisodeRecord、原始 Journal、schema_version、任务/脚本/代码版本。回读时重建嵌套类型并重新验证契约。
+   若承诺独立复核现场状态评分，应明确保存必要的权威快照/回执；不能仅凭超时的空工具返回重建已发生动作。
 2. 保真检查：None 不变 0；IDs、error_type、Cleanup、Gap、Health 保留；损坏行/未知版本显式报错。Episode 末尾保存不承诺崩溃恢复。
 3. cli.py：少量内置 fixture 的选择与执行；仓库外目录完成两个环境的安装运行与回读。无需配置平台或通用 Registry。
 4. SOURCE_COMPARISON.md：对固定 NeMo 版本逐项记录机制、差异、源码位置与同场景实测。E8.3 若继续作为实测对照，发布前补齐真实输出，否则收窄声明。

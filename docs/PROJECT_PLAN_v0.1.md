@@ -2,7 +2,7 @@
 
 **项目性质**：nano-vLLM 式的教学型机制复现。目标不是做另一个通用框架，而是独立实现一个真正能跑通 Task→Agent→Environment→Verification→Evidence 的 Evaluation Kernel。  
 **参照**：NeMo Gym v0.7.0（固定）；Inspect AI、verifiers v1、τ²-Bench（接口与评分思想参考，不要求二进制或 API 兼容）。  
-**当前状态（2026-11-06）**：P0–P2 已有 checkpoint；P3 可靠性在当前分支实现，见 [P3 验证](P3_VALIDATION.md)。P4/P5 仍为计划。[具体任务卡](PHASE_TASKS.md) 补充每个阶段的文件、资料依据、反例与出口条件；以下保留原路线，示意目录不是已完成文件清单。
+**当前状态（2026-11-06）**：P0–P3 已合入 main，见 [整合记录](MERGE_RECORD_P1_P3.md)；P4 在当前分支实现，见 [P4 验证](P4_VALIDATION.md)。P5 仍为计划。[具体任务卡](PHASE_TASKS.md) 补充每个阶段的文件、资料依据、反例与出口条件；以下保留原路线，示意目录不是已完成文件清单。
 
 ## 1. 为什么要做、怎样算成功
 

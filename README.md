@@ -2,7 +2,9 @@
 
 Teaching implementation, modeled after the **core contracts** (not full API compatibility) of NVIDIA NeMo Gym v0.7.0. The design baseline is [`docs/ARCHITECTURE_CONTRACT_v0.1.md`](docs/ARCHITECTURE_CONTRACT_v0.1.md).
 
-## Current stage: P3 reliability checks implemented
+## Current stage: P4 second environment implemented
+
+P1–P3 are merged into main at `5d0c631`; see the [integration record](docs/MERGE_RECORD_P1_P3.md). P4 is the current implementation branch, with core Runtime files unchanged from that baseline.
 
 | Stage | Status | Scope |
 |---|---|---|
@@ -13,7 +15,8 @@ Teaching implementation, modeled after the **core contracts** (not full API comp
 | P1 | Implemented | Scripted sessions, ordered tools, order state, independent verifier, lifecycle and boundary tests |
 | P2 | Implemented | In-memory EventJournal, ID-based projection, independent source/view integrity checks |
 | P3 | Implemented | Fault matrix, cleanup protection, optional cooperative call deadlines, cancellation boundaries |
-| P4–P5 | Planned | Second environment, JSONL/CLI/source comparison |
+| P4 | Implemented | Fixed weather lookup, authoritative action receipts and cross-environment reuse |
+| P5 | Planned | JSONL/CLI, schema round-trip and final source-comparison delivery |
 
 ## Install and run (Python 3.11+)
 
@@ -25,6 +28,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m examples.p1_order_demo
 .\.venv\Scripts\python.exe -m examples.p2_evidence_demo
 .\.venv\Scripts\python.exe -m examples.p3_fault_matrix
+.\.venv\Scripts\python.exe -m examples.p4_environment_demo
 ```
 
 On Linux/macOS:
@@ -42,6 +46,7 @@ python examples/p0c_demo.py
 python -m examples.p1_order_demo
 python -m examples.p2_evidence_demo
 python -m examples.p3_fault_matrix
+python -m examples.p4_environment_demo
 ```
 
 The P1 demo prints diagnostic JSON for real shipment (valid 1.0), a false claim (valid 0.0), a partial tool batch (incomplete, valid 0.0), and a completed shipment before model-budget termination (incomplete, valid 1.0). It is not the future P5 JSONL format.
@@ -71,6 +76,8 @@ Follow the [parser-failure evidence chain](docs/P2_CHAIN_WALKTHROUGH.md), then [
 
 Optional `model_timeout_s`, `tool_timeout_s`, `verification_timeout_s` and `close_timeout_s` default to `None`. They apply to cooperative async calls (generate, execute, verify, close), not a hard episode/process deadline. A timeout does not roll back side effects or cause a retry. External cancellation propagates after a Close attempt; critical Journal write failure is exposed rather than returned as fabricated complete evidence.
 
+P4 runs `WeatherEnvironment`/`WeatherVerifier` through that same Runtime. Paris=rainy and Tokyo=sunny are fixed local data. A correct target lookup creates an authoritative receipt; requesting a tool, querying the wrong city, or guessing the right weather does not satisfy the task. Existing tool-result fields carry receipt IDs into the Journal/trajectory. Read [action scoring and learning guide](docs/P4_ACTION_SCORING.md) and [validation evidence](docs/P4_VALIDATION.md).
+
 P0-D enforces exactly one of VerificationResult or EpisodeFailure, preserves cleanup failures as secondary information, and does not fabricate trajectory/evidence health.
 
 ## Key P0-C decision
@@ -81,4 +88,4 @@ For original sources and rationale, read [`docs/P0C_DESIGN_NOTE.md`](docs/P0C_DE
 
 ## Repository
 
-GitHub repository: `https://github.com/GXL911/Nano-Gym.git`. P1–P3 cover the order environment, evidence integrity and scoped reliability. G01 still requires P4's second environment; full v0.1 acceptance remains pending. The public `gym.run(...)` facade and CLI remain P5 work; the current entry point is `EpisodeRunner.run(task, model)`. The in-memory Journal is not crash-safe storage.
+GitHub repository: `https://github.com/GXL911/Nano-Gym.git`. P1–P4 cover two environments, evidence integrity and scoped reliability. G01/G12 have cross-environment checks; full v0.1 acceptance remains pending. The public `gym.run(...)` facade and CLI remain P5 work; the current entry point is `EpisodeRunner.run(task, model)`. The in-memory Journal is not crash-safe storage.
