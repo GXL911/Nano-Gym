@@ -1,6 +1,6 @@
 # P1–P5 具体实施卡与资料依据
 
-这份文件细化 PROJECT_PLAN_v0.1.md 的实施任务；Architecture Contract 与 P0 已有契约继续作为边界。P1/P2 已在本分支实现，P3–P5 仍为计划。[P2 资料审查](SOURCE_AUDIT_P1_P2.md) 区分官方文档、源码/测试阅读和本项目实测。
+这份文件细化 PROJECT_PLAN_v0.1.md 的实施任务；Architecture Contract 与 P0 已有契约继续作为边界。P1–P3 已在本分支实现，P4/P5 仍为计划。[P2 资料审查](SOURCE_AUDIT_P1_P2.md) 区分官方文档、源码/测试阅读和本项目实测。
 
 ## 资料怎样使用
 
@@ -48,7 +48,7 @@ Gate：G02/G03/G04/G11、订单范围 G12。G05 的不派发、G06/G07 的基础
 
 本轮实际实施和反例见 [P2_VALIDATION.md](P2_VALIDATION.md)。NeMo Health 按设计只读 canonical trajectory；Nano 的 Journal/Trace 双输入属于本项目的额外完整性检查，详见资料审查。
 
-## P3：Reliability（P2 后）
+## P3：Reliability（当前分支已实现）
 
 目标：系统化验证失败时哪些状态、分数与证据仍可相信。
 
@@ -60,6 +60,8 @@ Gate：G02/G03/G04/G11、订单范围 G12。G05 的不派发、G06/G07 的基础
 验收：G06/G07/G11/G14；P1 的基础异常测试继续保留。调用预算限制次数，不代表单次 await 的墙钟上界。
 
 资料：P0-C/P0-D；上传记录的 E2/清理与副作用讨论；NeMo 固定版本 episode_types.py、rollout_outcomes.py、生命周期实现。与本地控制模型不同的远程能力如实列为简化。
+
+实际完成内容见 [P3_RELIABILITY.md](P3_RELIABILITY.md) 与 [P3_VALIDATION.md](P3_VALIDATION.md)。故障矩阵新增 69 项检查，并修复 Journal 写入失败可能跳过 Close 的两条路径。局部超时默认为 None；外部取消继续传播，不制造完整记录。
 
 ## P4：第二环境（P3 后）
 

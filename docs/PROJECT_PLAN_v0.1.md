@@ -2,7 +2,7 @@
 
 **项目性质**：nano-vLLM 式的教学型机制复现。目标不是做另一个通用框架，而是独立实现一个真正能跑通 Task→Agent→Environment→Verification→Evidence 的 Evaluation Kernel。  
 **参照**：NeMo Gym v0.7.0（固定）；Inspect AI、verifiers v1、τ²-Bench（接口与评分思想参考，不要求二进制或 API 兼容）。  
-**当前状态（2026-11-06）**：P0/P1 已有 checkpoint；P2 证据完整性在当前分支实现，见 [P1 验证](P1_VALIDATION.md) 与 [P2 验证](P2_VALIDATION.md)。P3–P5 仍为计划。[具体任务卡](PHASE_TASKS.md) 补充每个阶段的文件、资料依据、反例与出口条件；以下保留原路线，示意目录不是已完成文件清单。
+**当前状态（2026-11-06）**：P0–P2 已有 checkpoint；P3 可靠性在当前分支实现，见 [P3 验证](P3_VALIDATION.md)。P4/P5 仍为计划。[具体任务卡](PHASE_TASKS.md) 补充每个阶段的文件、资料依据、反例与出口条件；以下保留原路线，示意目录不是已完成文件清单。
 
 ## 1. 为什么要做、怎样算成功
 
@@ -28,7 +28,7 @@
 | P0 · Contract | 固定 Task / Identity / Result / Events 契约 | `contracts.py` | 数据结构可序列化、私有目标未暴露、样例有效 | 正式业务逻辑 |
 | P1 · Vertical Slice | 在订单环境执行两个工具并返回评分 | `engine.py`, `harness.py`, `environment.py`, `model.py`, `tools.py`, `verifier.py` | G02、G03、G04、G11、订单范围 G12；G01 在 P4 最终验收 | 网络、并行、泛化插件 |
 | P2 · Evidence | 记录 Model/Tool Event，投影 Trajectory | `events.py`, `trajectory.py`, `health.py` | G05、G08、G09、G13 | 训练 Token Ledger、复杂 Message DAG |
-| P3 · Reliability | Verifier Mask、Cleanup、失败终止 | `engine.py`, `contracts.py` | G06、G07、G14 | Crash recovery、分布式事务 |
+| P3 · Reliability | Verifier Mask、Cleanup、失败终止与本地协作超时 | `engine.py`, `timeouts.py`, 故障矩阵测试 | G06、G07、G11、G14 | Crash recovery、分布式事务 |
 | P4 · Second Environment | 只通过 Env 实现第二类任务 | `environments/simple_tool_call.py` | G01、G12、同一 Kernel 支持两种 Verifier | LLM Judge、外部天气 API |
 | P5 · Persistence & Review | JSONL、CLI、固定 E8.3 对照、审查源码 | `cli.py`, `storage.py`, tests/docs | G10 及全部 Gate | 训练数据导出、FastAPI 部署 |
 

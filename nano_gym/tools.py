@@ -7,6 +7,7 @@ from typing import Any
 from nano_gym.contracts import ToolCall
 from nano_gym.environment import Environment, ToolBusinessError
 from nano_gym.events import EventJournal
+from nano_gym.timeouts import CallTimeoutError, await_call, validate_timeout
 
 
 class ToolArgumentError(ValueError):
@@ -43,7 +44,8 @@ class ToolExecutor:
     when an actual environment needs it.
     """
 
-    def __init__(self, schemas: list[dict[str, Any]]):
+    def __init__(self, schemas: list[dict[str, Any]], *, timeout_s: float | None = None):
+        self.timeout_s = validate_timeout(timeout_s)
         self._schemas: dict[str, dict[str, Any]] = {}
         if not isinstance(schemas, list):
             raise ValueError("tool schemas must be a list")
@@ -120,12 +122,14 @@ class ToolExecutor:
                 journal.append("tool_dispatch", "executor", {
                     "tool_name": call.tool_name, "arguments": args,
                 }, **context)
-            result = await environment.execute(state, call.tool_name, args)
+            result = await await_call(lambda: environment.execute(state, call.tool_name, args), self.timeout_s, "tool")
             json.dumps(result, allow_nan=False)
             return ToolObservation(
                 call.tool_call_id, call.tool_name, "completed", True, True,
                 result=deepcopy(result),
             )
+        except CallTimeoutError as exc:
+            return self._error(call, "timeout", exc, True, None)
         except ToolBusinessError as exc:
             return self._error(call, "failed_tool_error", exc, True, True)
         except Exception as exc:
