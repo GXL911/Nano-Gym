@@ -43,7 +43,7 @@ Nano 对应实际运行：非法 JSON 的 tool_calls 处理请求计数为 1、�
 
 历史 E8.3 的原始终端输出仍未恢复。此探针是新执行的、范围更窄的源码函数证据，不能将历史结果升级为完整 NeMo E8.3 复现。完整服务/capture 路径若成为研究主张，应另设环境和冻结协议验收。
 
-P5 后整合复核进一步定位了探针没有覆盖的关键边界：SimpleAgent.run L449–499 在有 rollout 身份等条件时，会将内部 _ng_trajectory 提升为顶层 ng_trajectory；SingleAgentTurn.run L225–295 则经过 session close、verify 并附加 ng_agent_observations。手工 nested-only 输入没有测试这两种真实路径。下一实验见 NEMO_E83_INTEGRATION_PROTOCOL.md，目前仍为未执行的协议。
+P5 后整合复核进一步定位了探针没有覆盖的关键边界：SimpleAgent.run L449–499 在有 rollout 身份等条件时，会将内部 _ng_trajectory 提升为顶层 ng_trajectory；SingleAgentTurn.run L225–295 则经过 session close、verify 并附加 ng_agent_observations。手工 nested-only 输入没有测试这两种真实路径。后续已按 [六例协议](NEMO_E83_INTEGRATION_PROTOCOL.md) 执行真实组件集成，结果与逐段边界见 [R1 报告](R1_ACTIONS_RESULTS.md)。本节保留较早隔离探针的输入与结论，不把它追认为完整框架复现。
 
 ## 4. 复核探针
 

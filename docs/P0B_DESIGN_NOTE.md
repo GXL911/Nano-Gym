@@ -41,7 +41,7 @@ assert bad.tool_calls[0].arguments_json == '{"order_id":'
 
 ## 4. 为什么此处不检查 JSON 格式？
 
-如果构造 `ToolCall` 时就因为 JSON 不合法而抛出异常，P1 ToolExecutor 将失去观察这次「参数解析失败」的机会。我们在 E8.3 中已经验证：模型产生函数请求、执行器尝试解析参数和真实工具 HTTP 请求是不同事实。因此需要保留原始工具请求并让 P1 记录解析失败。
+如果构造 `ToolCall` 时就因为 JSON 不合法而抛出异常，P1 ToolExecutor 将失去观察这次「参数解析失败」的机会。模型产生函数请求、执行器尝试解析参数和真实工具请求是不同事实，因此需要保留原始工具请求并让 P1 记录解析失败。本项目的实际证据见 [P2 证据链](P2_CHAIN_WALKTHROUGH.md)；固定 NeMo 路径的新集成证据见 [R1 结果](R1_ACTIONS_RESULTS.md)。本记录原先将历史 E8.3 写成已验证，但其独立终端输出仍未恢复，不再用它支持这一判断，也不以新 R1 回填历史证据。
 
 `arguments_json='[1, 2]'` 虽然是合法 JSON，但未必满足某个工具要求的对象参数结构；也应该在 P1 ToolExecutor 中验证，而不是 P0-B。
 
