@@ -2,6 +2,8 @@
 
 日期：2026-11-07。状态：计划，尚未执行；暂记 R1。不得把以下预期写成实测结果。
 
+执行回执：本协议已由 Actions run 42294578842 的六例验证，结果见 R1_ACTIONS_RESULTS.md。以下预期与判决规则保留，不能以实际结果倒改预期；新实验不认证历史 E8.3。
+
 ## 固定问题
 
 固定 NeMo commit 1f8afc71d45fac14872d86fe300374afa2001e7a：非法 JSON 的失败事实能否从真实 SimpleAgent 执行器，经指定 /run 路径和正式 collector，进入 canonical trajectory 或留下可对应的 Gap？若没有，第一个缺失边界是什么？
@@ -10,7 +12,7 @@
 
 ## 环境与替身边界
 
-- Linux/WSL，满足固定 pyproject 的 Python >=3.13.14。安装原包/真实依赖，保存 lock、实际版本和 commit；不删除版本约束后宣称受支持安装。
+- GitHub Actions Ubuntu runner，满足固定 pyproject 的 Python >=3.13.14。Windows 负责开发与产物回读；不再要求本地 WSL 安装。安装原包/真实依赖，保存 lock、实际版本和 commit；不删除版本约束后宣称受支持安装。
 - 真实导入 NeMo schema、Agent、Resources、Environment（对应路径）、session/capture middleware、collector/projector。不抽取 AST，不以宽松 DTO 代替类型。
 - 唯一主动可控的业务替身是模型端，在 loopback 返回固定且通过原 schema 的响应。非法 arguments 保持字符串，不由 stub 预解析。
 - 原天气 Resources 路由和原意图评分器实际运行；端点侧独立统计模型请求和 get_weather 请求，不从 Agent 日志推断 HTTP 次数。
