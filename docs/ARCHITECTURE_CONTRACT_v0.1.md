@@ -1,6 +1,6 @@
 # Nano-Gym v0.1 — Architecture Contract
 
-**状态（2026-11-07）**：P0–P3 已合入 main；P4 在草稿 PR #4，P5 保存/CLI/离线审计在其后续分支实现。本地 G01–G14 证据见 [P5_VALIDATION.md](P5_VALIDATION.md)，固定源码对照的范围见 [SOURCE_COMPARISON.md](SOURCE_COMPARISON.md)。当前实现决定见 [DECISIONS.md](DECISIONS.md)；整合历史见 [MERGE_RECORD_P1_P3.md](MERGE_RECORD_P1_P3.md)。未声称完成完整 NeMo 集成复现或生产级恢复。
+**状态（2026-11-07）**：P0–P5 已合入 main，合并实现提交 0123620；当前入口为 [V0_1_DELIVERY.md](V0_1_DELIVERY.md)。G01–G14 证据见 [P5_VALIDATION.md](P5_VALIDATION.md)，源码与实验范围见 [SOURCE_COMPARISON.md](SOURCE_COMPARISON.md)。历史阶段文档保持各自验证时刻的状态。单进程教学运行系统不提供生产级恢复。
 **目标**：教学型、单进程、可审计的 Agent Evaluation Runtime；保留 NeMo Gym 的关键运行机制，不承诺与其 API/JSON 兼容。  
 **对照基线**：NVIDIA-NeMo/Gym `v0.7.0`，预期 commit `1f8afc71d45fac14872d86fe300374afa2001e7a`（本地实现前执行 `git rev-parse v0.7.0^{commit}` 核对）。  
 **源材料**：NVIDIA NeMo Gym 官方架构、`episode_types.py`、`base_environment_server.py`、`environment_servers/single_agent_turn/app.py`、`responses_api_agents/simple_agent/app.py`、`rollout_observability.py`、`rollout_collection.py`、`base_resources_server.py`、`rollout_outcomes.py`；Inspect AI Task/Solver/Scorer；verifiers v1 Taskset/Harness/Trace；τ²-Bench Environment/Action/Communication Scoring。

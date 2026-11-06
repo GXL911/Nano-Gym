@@ -1,6 +1,6 @@
 # P1–P5 具体实施卡与资料依据
 
-这份文件细化 PROJECT_PLAN_v0.1.md 的实施任务；Architecture Contract 与 P0 已有契约继续作为边界。P1–P3 已合入 main，P4 在草稿 PR #4，P5 在其后续分支实现。合并与基线验证见 [整合记录](MERGE_RECORD_P1_P3.md)；[P2 资料审查](SOURCE_AUDIT_P1_P2.md) 区分官方文档、源码/测试阅读和本项目实测。
+这份文件细化 PROJECT_PLAN_v0.1.md 的实施任务；Architecture Contract 与 P0 已有契约继续作为边界。P0–P5 已合入 main，当前整合状态见 [V0_1_DELIVERY.md](V0_1_DELIVERY.md)。以下保留阶段实施卡与历史证据；[P2 资料审查](SOURCE_AUDIT_P1_P2.md) 区分官方文档、源码/测试阅读和本项目实测。
 
 ## 资料怎样使用
 
