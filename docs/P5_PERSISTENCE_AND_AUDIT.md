@@ -10,7 +10,7 @@ P5 因而分为 storage、audit 和 cli。storage 检查格式与嵌套契约；
 
 ## 2. 正式封套
 
-每个完成的 Episode 占一行 UTF-8 JSONL，行尾 LF。封套 schema_version 为 `nano-gym.episode/1`，与内部 Trajectory 的 `0.1` 分别版本化。
+每个完成的 Episode 占一行 UTF-8 JSONL，行尾 LF。当前写入的封套是 `nano-gym.episode/2`，读取支持 `/1` 和 `/2`，同一文件可同时包含两种记录。内部 Trajectory 继续单独使用版本 `0.1`。
 
 | 字段 | 保存内容 | 用途 |
 |---|---|---|
@@ -54,7 +54,9 @@ append_jsonl 在打开写入前验证待写封套、检查已有全部行，并�
 3. 实际 model_output 是否是所保存脚本的输出前缀；requires_tool_results 是否已存在于同一 invocation 的模型输入 History。
 4. 用原 Journal 重新投影，与保存的 Trace 比较；独立 HealthChecker 再检查 Journal/Trace，并与原 Health 对照。
 5. 保存的 Verifier 输入 trace 是否对应 verify_started 时的 Journal 前缀。
-6. 当前实现哈希匹配、原分数有效且快照可用时，用相同固定 scoring_rule 恢复状态并重算完整 VerificationResult。
+6. 当前实现哈希匹配、原分数有效、快照可用且记录了对应内置 Verifier 的身份时，用该评分器恢复状态后重算完整 VerificationResult。
+
+新版在权威快照记录 `verifier_id`。复算支持两种原生 World 类型和对应的内置评分器。自定义评分器、其他 World 类型以及旧格式记录保留原分数，评分复核为 `unobserved`。审计仍然检查其任务身份、执行和证据。Health 也从早期事件重建每次模型调用应收到的 History，与记录的模型输入全文核对。
 
 离线审计不 seed、不 execute、不 close。它不重跑工具，也不以重新投影的结果覆盖保存视图。
 

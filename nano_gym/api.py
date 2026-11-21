@@ -3,9 +3,8 @@ from copy import deepcopy
 from dataclasses import asdict
 import json
 
+from nano_gym.authority import AUTHORITY_CODECS
 from nano_gym.engine import EpisodeRunner
-from nano_gym.environments.order_fulfillment import OrderWorld
-from nano_gym.environments.simple_tool_call import WeatherWorld
 from nano_gym.model import ScriptedModel
 from nano_gym.storage import (
     ScriptSpec, StoredEpisode, VerificationSnapshot, current_provenance,
@@ -25,14 +24,16 @@ class SnapshotVerifier:
 
     async def verify(self, public, private, state, trace=None):
         try:
-            if isinstance(state, OrderWorld):
-                kind = "order_world/1"
-            elif isinstance(state, WeatherWorld):
-                kind = "weather_world/1"
-            else:
-                raise ValueError("no v1 snapshot codec for this state type")
+            codec_key = next(
+                (key for key, codec in AUTHORITY_CODECS.items() if type(state) is codec.world_type), None,
+            )
+            if codec_key is None:
+                raise ValueError("no snapshot codec for this state type")
             data = json.loads(json.dumps(asdict(state), allow_nan=False))
-            self.snapshot = VerificationSnapshot("available", kind, data, deepcopy(trace))
+            self.snapshot = VerificationSnapshot(
+                "available", codec_key, data, deepcopy(trace),
+                verifier_id=AUTHORITY_CODECS[codec_key].identify_verifier(self.verifier),
+            )
         except Exception as exc:
             self.snapshot = VerificationSnapshot("unavailable", trace=deepcopy(trace),
                                                  reason=f"{type(exc).__name__}: {exc}")

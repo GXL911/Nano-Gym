@@ -117,11 +117,13 @@ class ToolExecutor:
         except ToolArgumentError as exc:
             return self._error(call, "failed_invalid_arguments", exc, False, False)
 
+        # A write failure here precedes the environment call. Let it propagate
+        # through the runner's cleanup rather than recording a tool outcome.
+        if journal is not None:
+            journal.append("tool_dispatch", "executor", {
+                "tool_name": call.tool_name, "arguments": args,
+            }, **context)
         try:
-            if journal is not None:
-                journal.append("tool_dispatch", "executor", {
-                    "tool_name": call.tool_name, "arguments": args,
-                }, **context)
             result = await await_call(lambda: environment.execute(state, call.tool_name, args), self.timeout_s, "tool")
             json.dumps(result, allow_nan=False)
             return ToolObservation(

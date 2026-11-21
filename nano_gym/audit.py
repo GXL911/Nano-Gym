@@ -3,12 +3,10 @@
 Agreement is an internal consistency claim, not authenticity or proof that a
 saved snapshot came from the physical world. No saved field is overwritten.
 """
-from dataclasses import asdict, fields
+from dataclasses import asdict
 import json
 
-from nano_gym.contracts import EpisodeKey
-from nano_gym.environments.order_fulfillment import OrderWorld, OrderVerifier
-from nano_gym.environments.simple_tool_call import WeatherWorld, WeatherReceipt, WeatherVerifier
+from nano_gym.authority import AUTHORITY_CODECS
 from nano_gym.events import episode_identity
 from nano_gym.health import HealthChecker
 from nano_gym.storage import IMPLEMENTATION_VERSION, StoredEpisode, source_fingerprint
@@ -17,17 +15,6 @@ from nano_gym.trajectory import TrajectoryProjector
 
 def _same(left, right):
     return json.dumps(left, sort_keys=True, allow_nan=False) == json.dumps(right, sort_keys=True, allow_nan=False)
-
-
-def _restore(snapshot):
-    cls = {"order_world/1": OrderWorld, "weather_world/1": WeatherWorld}[snapshot.state_type]
-    data = dict(snapshot.data)
-    if set(data) != {field.name for field in fields(cls)}:
-        raise ValueError("snapshot state fields do not match the codec")
-    data["key"] = EpisodeKey(**data["key"])
-    if cls is WeatherWorld and isinstance(data["_receipts"], list):
-        data["_receipts"] = [WeatherReceipt(**item) for item in data["_receipts"]]
-    return cls(**data)
 
 
 async def audit_episode(episode: StoredEpisode) -> dict:
@@ -63,10 +50,10 @@ async def audit_episode(episode: StoredEpisode) -> dict:
                     if isinstance(item, dict) and item.get("role") == "tool" and isinstance(item.get("tool_call_id"), str)}
         feedback_ok &= set(step.requires_tool_results) <= observed
     check("script_feedback_binding", feedback_ok)
+    codec = AUTHORITY_CODECS.get(snapshot.state_type)
     if snapshot.status == "available":
-        expected_environment = {"order_world/1": "order_fulfillment", "weather_world/1": "simple_tool_call"}.get(snapshot.state_type)
-        check("authority_identity", _same(snapshot.data.get("key"), asdict(record.identity))
-              and task.environment_name == expected_environment)
+        check("authority_identity", codec is not None and _same(snapshot.data.get("key"), asdict(record.identity))
+              and task.environment_name == codec.environment_name)
     current_source = (episode.provenance.implementation_version == IMPLEMENTATION_VERSION
                       and episode.provenance.source_sha256 == source_fingerprint())
     checks["implementation_identity"] = "passed" if current_source else "unobserved"
@@ -98,13 +85,15 @@ async def audit_episode(episode: StoredEpisode) -> dict:
         score["reason"] = "implementation identity differs; do not silently apply a different scorer"
     elif snapshot.status != "available":
         score["reason"] = snapshot.reason or "verification-time authority was not captured"
-    elif checks.get("authority_identity") == "failed":
+    elif codec is None or checks.get("authority_identity") == "failed":
         score["reason"] = "saved authority identity contradicts the Episode; do not apply its state"
+    elif snapshot.verifier_id != codec.verifier_id:
+        score["reason"] = "the original verifier is not identified as a supported offline scorer"
     else:
         try:
-            state = _restore(snapshot)
-            verifier = OrderVerifier() if isinstance(state, OrderWorld) else WeatherVerifier()
-            regraded = await verifier.verify(task.public, task.private, state, snapshot.trace)
+            state = codec.restore(snapshot.data)
+            verifier = codec.verifier_type()
+            regraded = await codec.verifier_method(verifier, task.public, task.private, state, snapshot.trace)
             score.update(status="matched" if _same(asdict(regraded), asdict(record.verification)) else "mismatch",
                          recomputed=asdict(regraded))
         except Exception as exc:

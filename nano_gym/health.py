@@ -57,6 +57,9 @@ class HealthChecker:
             finding("duplicate_event_id")
         if [event.seq for event in events] != list(range(1, len(events) + 1)):
             finding("journal_sequence_gap_or_conflict")
+        # Reconstruct the History from earlier facts even if the saved Trace
+        # faithfully reproduces a contradictory model_call payload.
+        history: list[dict[str, Any]] | None = None
         for event in events:
             if event.episode_id != episode_id or event.event_id != f"{event.episode_id}#e{event.seq}":
                 finding("journal_identity_conflict", event.event_id)
@@ -68,6 +71,15 @@ class HealthChecker:
                 finding("event_source_conflict", event.event_id)
             if event.kind in ("model_call", "model_output", "model_error") and not event.invocation_id:
                 finding("missing_model_invocation_id", event.event_id)
+            if event.kind == "episode_start":
+                history = [{"role": "user", "content": event.payload["public"]["prompt"]}]
+            elif history is not None:
+                if event.kind == "model_call" and not same(event.payload.get("history"), history):
+                    finding("model_input_history_conflict", event.event_id)
+                elif event.kind == "model_output":
+                    history.append({"role": "assistant", **event.payload["decision"]})
+                elif event.kind in ("tool_result", "tool_not_executed"):
+                    history.append({"role": "tool", **event.payload})
 
         seals = [event for event in events if event.kind == "episode_end"]
         if not seals or not counts["episode_start"]:
