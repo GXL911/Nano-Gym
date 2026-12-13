@@ -57,7 +57,7 @@ python -m examples.p4_environment_demo
 python -m examples.p5_persistence_demo
 ```
 
-The P1 demo prints diagnostic JSON for real shipment (valid 1.0), a false claim (valid 0.0), a partial tool batch (incomplete, valid 0.0), and a completed shipment before model-budget termination (incomplete, valid 1.0). Earlier demos remain diagnostic; formal P5 persistence uses nano-gym.episode/1.
+The P1 demo prints diagnostic JSON for real shipment (valid 1.0), a false claim (valid 0.0), a partial tool batch (incomplete, valid 0.0), and a completed shipment before model-budget termination (incomplete, valid 1.0). Earlier demos remain diagnostic. Formal persistence writes `nano-gym.episode/2` and reads both versions 1 and 2.
 
 ## Save and audit from any directory
 
@@ -70,7 +70,7 @@ nano-gym inspect episodes.jsonl
 nano-gym audit episodes.jsonl
 ```
 
-The four finite scripts are `success`, `claim-only`, `invalid-json`, `repair-json`. Each run appends one `nano-gym.episode/1` envelope with Task, script, source identity, original Record/Journal and verification-time authority. Duplicate full Episode identities are rejected; use a new run/rollout identity for a new sample. Malformed rows and unknown versions are errors, never skipped.
+The four finite scripts are `success`, `claim-only`, `invalid-json`, `repair-json`. Each run appends one `nano-gym.episode/2` envelope with Task, script, source identity, original Record/Journal and verification-time authority. Offline score checks use a recorded built-in verifier identity. Earlier files and scores from custom verifiers remain readable. Duplicate full Episode identities are rejected; use a new run/rollout identity for a new sample. Malformed rows and unknown versions are errors, never skipped.
 
 `inspect` displays saved outcomes. `audit` independently checks saved sources/views and regrades supported valid measurements without executing tools. It preserves masked rewards and returns 0 for all passed, 1 for failed/unobserved checks, 2 for input errors. A passed audit describes internal consistency, not external authenticity. This single-writer end-of-Episode file is not crash-safe storage. See [protocol and learning guide](docs/P5_PERSISTENCE_AND_AUDIT.md), [validation](docs/P5_VALIDATION.md) and [fixed-source comparison](docs/SOURCE_COMPARISON.md).
 

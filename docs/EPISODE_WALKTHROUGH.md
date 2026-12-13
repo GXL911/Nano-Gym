@@ -23,7 +23,7 @@ $episodeFile = Join-Path $studyDir "weather-repair.jsonl"
 
 ## 2. 封套各字段分别回答什么
 
-一行 JSONL 是一个 `nano-gym.episode/1` 封套，顶层七个字段如下。不要把整个文件误读成只有最终 Record。
+本例原始记录使用 `nano-gym.episode/1` 封套。当前 CLI 运行会生成 `/2`，顶层七个字段相同，评分时快照新增 `verifier_id`。原始 `/1` 仍能读取，当前版本保留原分数并将其评分复核标为 `unobserved`。
 
 | 字段 | 在本例查什么 | 关联源码 |
 |---|---|---|

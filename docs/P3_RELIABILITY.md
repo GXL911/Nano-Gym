@@ -61,6 +61,8 @@ runner = EpisodeRunner(
 
 这不是通用日志故障恢复系统。原始事件仍在内存里，进程崩溃恢复留在范围之外。
 
+派发前写 `tool_dispatch` 失败时，Runner 尝试 Close 后抛出原证据错误，环境调用次数为零。若写入失败发生在环境执行之后，动作效果按当时状态保留，Runner 仍尝试 Close 并抛出原错误。两种情况下均没有 `episode_end`。
+
 ## 5. 外部取消与局部超时的区别
 
 外部 task.cancel() 的 CancelledError 继续传播；成功 seed 后仍尝试 Close。取消发生在模型、工具、Verifier 或 Close 内，返回边界各有不同；不承诺取消时一定返回 EpisodeRecord。

@@ -14,7 +14,7 @@ from nano_gym.environments.order_fulfillment import OrderEnvironment
 from nano_gym.environments.simple_tool_call import WeatherEnvironment
 from nano_gym.fixtures import ENVIRONMENTS, SCENARIOS, fixture
 from nano_gym.model import ScriptedModel
-from nano_gym.storage import StoredEpisode, append_jsonl, current_provenance, read_jsonl
+from nano_gym.storage import SCHEMA_VERSION, StoredEpisode, append_jsonl, current_provenance, read_jsonl
 from nano_gym.trajectory import TrajectoryProjector
 
 
@@ -83,7 +83,7 @@ async def generate(path):
                         "measurement_valid": record.verification.measurement_valid if record.verification else None,
                         "execution": record.execution.status, "health": record.evidence_health["verdict"],
                         "cleanup_failures": len(record.cleanup_failures), "offline_audit": report})
-    return {"format": "p5-demo-summary/1", "jsonl_schema": "nano-gym.episode/1", "cases": reports}
+    return {"format": "p5-demo-summary/1", "jsonl_schema": SCHEMA_VERSION, "cases": reports}
 
 
 if __name__ == "__main__":

@@ -42,6 +42,42 @@ def test_audit_write_failure_cannot_skip_the_close_attempt(monkeypatch, fault_ki
     assert env.close_attempts == 1
 
 
+@pytest.mark.parametrize(("fault_kind", "dispatches"), [
+    ("model_call", 0), ("tool_requested", 0), ("tool_processing", 0), ("tool_dispatch", 0),
+    ("tool_execution", 1), ("tool_result", 1),
+])
+def test_agent_journal_failure_propagates_without_sealing(monkeypatch, fault_kind, dispatches):
+    class FailingJournal(EventJournal):
+        def append(self, kind, source, payload, **context):
+            if kind == fault_kind:
+                raise AuditWriteError(kind)
+            super().append(kind, source, payload, **context)
+
+    class Witness(OrderEnvironment):
+        executes = 0
+        closes = 0
+
+        async def execute(self, state, name, args):
+            self.executes += 1
+            return await super().execute(state, name, args)
+
+        async def close(self, key, state):
+            self.closes += 1
+            await super().close(key, state)
+
+    journal = FailingJournal(order_task().key)
+    monkeypatch.setattr(engine_module, "EventJournal", lambda key: journal)
+    env = Witness()
+    script = ScriptedModel([ModelDecision("m1", (ToolCall("t1", "reserve_order", '{"order_id":"O-101"}'),))])
+    with pytest.raises(AuditWriteError, match=fault_kind):
+        asyncio.run(EpisodeRunner(env, OrderVerifier()).run(order_task(), script))
+    assert (env.executes, env.closes) == (dispatches, 1)
+    kinds = [event.kind for event in journal.snapshot()]
+    assert kinds[-2:] == ["close_started", "close_result"]
+    assert "episode_end" not in kinds
+    assert ("tool_dispatch" in kinds) == (dispatches == 1)
+
+
 # Explicit expectations are separate from the example's fault fixture logic.
 # case, status, reason, model attempts, processed requests, final state, reward
 EXPECTED = [

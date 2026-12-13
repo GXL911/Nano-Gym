@@ -6,6 +6,7 @@ import math
 from pathlib import Path
 from typing import Any
 
+from nano_gym.authority import AUTHORITY_CODECS
 from nano_gym.contracts import (
     EpisodeKey, EpisodeFailure, EpisodeRecord, ExecutionSummary, ModelDecision,
     PrivateSpec, PublicTask, Task, ToolCall, VerificationResult,
@@ -13,7 +14,8 @@ from nano_gym.contracts import (
 from nano_gym.events import Event, episode_identity
 from nano_gym.model import ScriptedStep
 
-SCHEMA_VERSION = "nano-gym.episode/1"
+LEGACY_SCHEMA_VERSION = "nano-gym.episode/1"
+SCHEMA_VERSION = "nano-gym.episode/2"
 IMPLEMENTATION_VERSION = "0.1-p5"
 
 
@@ -43,6 +45,7 @@ class VerificationSnapshot:
     data: dict[str, Any] | None = None
     trace: dict[str, Any] | None = None
     reason: str | None = None
+    verifier_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -131,8 +134,9 @@ def _decision(value: Any) -> ModelDecision:
 
 def _decode(value: Any) -> StoredEpisode:
     value = _shape(value, StoredEpisode, "envelope")
-    if value["schema_version"] != SCHEMA_VERSION:
-        raise StorageError(f"unsupported schema_version: {value['schema_version']!r}")
+    schema_version = value["schema_version"]
+    if schema_version not in (LEGACY_SCHEMA_VERSION, SCHEMA_VERSION):
+        raise StorageError(f"unsupported schema_version: {schema_version!r}")
     task = _shape(value["task"], Task, "task")
     public = _shape(task["public"], PublicTask, "public")
     allowed = tuple(_text(item, "allowed tool") for item in _array(public["tools_allowed"], "tools_allowed"))
@@ -174,22 +178,28 @@ def _decode(value: Any) -> StoredEpisode:
         if type(item["seq"]) is not int or item["seq"] < 1 or type(item["payload"]) is not dict:
             raise StorageError("event needs a positive integer seq and object payload")
         journal.append(Event(**item))
-    authority = _shape(value["authority"], VerificationSnapshot, "authority")
+    authority_fields = {field.name for field in fields(VerificationSnapshot)}
+    if schema_version == LEGACY_SCHEMA_VERSION:
+        authority_fields.remove("verifier_id")
+    authority = _object(value["authority"], authority_fields, "authority")
     status = authority["status"]
     if status not in ("available", "unavailable", "not_reached"):
         raise StorageError("invalid authority status")
     if authority["trace"] is not None and type(authority["trace"]) is not dict:
         raise StorageError("authority trace must be an object or null")
     if status == "available":
-        if authority["state_type"] not in ("order_world/1", "weather_world/1") or type(authority["data"]) is not dict or authority["reason"] is not None:
+        state_type = authority["state_type"]
+        if (not isinstance(state_type, str) or state_type not in AUTHORITY_CODECS
+                or type(authority["data"]) is not dict or authority["reason"] is not None):
             raise StorageError("available authority needs a known state type, data object and no reason")
+        _text(authority.get("verifier_id"), "authority verifier_id", optional=True)
     else:
-        if authority["state_type"] is not None or authority["data"] is not None:
-            raise StorageError("unavailable authority must not carry invented state")
+        if authority["state_type"] is not None or authority["data"] is not None or authority.get("verifier_id") is not None:
+            raise StorageError("unavailable authority must not carry state or a verifier identity")
         _text(authority["reason"], "authority reason", optional=status == "not_reached")
         if status == "not_reached" and authority["trace"] is not None:
             raise StorageError("not_reached authority must not carry a verification trace")
-    return StoredEpisode(task, script, provenance, record, tuple(journal), VerificationSnapshot(**authority))
+    return StoredEpisode(task, script, provenance, record, tuple(journal), VerificationSnapshot(**authority), schema_version)
 
 
 def _unique_object(pairs: list[tuple[str, Any]]) -> dict:
@@ -214,6 +224,9 @@ def loads_episode(text: str) -> StoredEpisode:
 def dumps_episode(episode: StoredEpisode) -> str:
     try:
         value = asdict(episode)
+        if episode.schema_version == LEGACY_SCHEMA_VERSION:
+            if value["authority"].pop("verifier_id") is not None:
+                raise StorageError("schema version 1 cannot carry a verifier identity")
         _json(value)
         text = json.dumps(value, ensure_ascii=True, allow_nan=False, separators=(",", ":"))
         loads_episode(text)  # Re-run nested constructors even after caller-owned data changed.

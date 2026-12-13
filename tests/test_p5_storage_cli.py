@@ -11,15 +11,16 @@ import nano_gym
 from nano_gym.api import SnapshotVerifier, capture
 from nano_gym.audit import audit_episode
 from nano_gym.cli import main
-from nano_gym.contracts import EpisodeKey, EpisodeRecord, ModelDecision
+from nano_gym.contracts import EpisodeKey, EpisodeRecord, ModelDecision, VerificationResult
 from nano_gym.engine import EpisodeRunner
 from nano_gym.environments.order_fulfillment import OrderEnvironment
+from nano_gym.environments.simple_tool_call import WeatherEnvironment, WeatherVerifier, WeatherWorld
 from nano_gym.events import Event
 from nano_gym.fixtures import fixture
 from nano_gym.model import ScriptedModel
 from nano_gym.storage import (
-    StorageError, StoredEpisode, VerificationSnapshot, append_jsonl, current_provenance,
-    dumps_episode, loads_episode, read_jsonl,
+    LEGACY_SCHEMA_VERSION, SCHEMA_VERSION, StorageError, StoredEpisode, VerificationSnapshot,
+    append_jsonl, current_provenance, dumps_episode, loads_episode, read_jsonl,
 )
 from nano_gym.trajectory import TrajectoryProjector
 
@@ -173,6 +174,86 @@ def test_unknown_implementation_does_not_silently_apply_current_scorer():
     episode = replace(episode, provenance=replace(episode.provenance, source_sha256="0" * 64))
     assert audit(episode)["status"] == "unobserved"
     assert audit(episode)["score"]["recomputed"] is None
+
+
+@pytest.mark.parametrize("override", ["subclass", "instance", "class"])
+def test_custom_verifier_score_is_preserved_without_substituting_builtin(override, tmp_path, monkeypatch):
+    class HalfCredit(WeatherVerifier):
+        async def verify(self, *args):
+            return VerificationResult(0.5, True, False)
+
+    verifier = HalfCredit()
+    if override == "instance":
+        verifier = WeatherVerifier()
+        verifier.verify = HalfCredit().verify
+    elif override == "class":
+        verifier = WeatherVerifier()
+        monkeypatch.setattr(WeatherVerifier, "verify", HalfCredit.verify)
+    path = tmp_path / "custom.jsonl"
+    append_jsonl(path, built(verifier=verifier))
+    episode, = read_jsonl(path)
+    report = audit(episode)
+    assert episode.authority.verifier_id is None and episode.record.verification.reward == 0.5
+    assert report["status"] == "unobserved" and report["score"]["recomputed"] is None
+    assert "original verifier" in report["score"]["reason"]
+
+
+def test_world_subclass_with_distinct_behavior_cannot_be_regraded_as_a_builtin_world():
+    class HiddenReceiptsWorld(WeatherWorld):
+        @property
+        def receipts(self):
+            return ()
+
+    class HiddenReceiptsEnvironment(WeatherEnvironment):
+        async def seed(self, key, public):
+            return HiddenReceiptsWorld(key)
+
+    episode = built(env=HiddenReceiptsEnvironment())
+    assert episode.authority.status == "unavailable" and episode.record.verification.reward == 0.0
+    assert audit(episode)["score"]["status"] == "unobserved"
+
+
+def test_legacy_record_remains_readable_and_can_share_file_with_current_record(tmp_path):
+    current = built()
+    wire = asdict(current)
+    wire["schema_version"] = LEGACY_SCHEMA_VERSION
+    del wire["authority"]["verifier_id"]
+    path = tmp_path / "mixed.jsonl"
+    legacy_line = json.dumps(wire) + "\n"
+    path.write_bytes(legacy_line.encode("utf-8"))
+    legacy, = read_jsonl(path)
+    assert legacy.record.verification.reward == 1.0 and legacy.authority.verifier_id is None
+    assert json.loads(dumps_episode(legacy)) == json.loads(legacy_line)
+    assert audit(legacy)["score"]["status"] == "unobserved"
+    second = built(key=replace(current.task.key, rollout_id="second"))
+    append_jsonl(path, second)
+    assert path.read_bytes().startswith(legacy_line.encode("utf-8"))
+    first, second = read_jsonl(path)
+    assert (first.schema_version, second.schema_version) == (LEGACY_SCHEMA_VERSION, SCHEMA_VERSION)
+    assert audit(second)["score"]["status"] == "matched"
+
+
+def test_history_that_contradicts_a_recorded_tool_result_fails_even_if_projection_matches():
+    episode = built(scenario="repair-json")
+    events = []
+    for event in episode.journal:
+        if event.kind == "model_call" and event.invocation_id == "model-2":
+            history = [dict(item, error_type="DifferentError") if item["role"] == "tool" else item
+                       for item in event.payload["history"]]
+            event = replace(event, payload=dict(event.payload, history=history))
+        events.append(event)
+    projector = TrajectoryProjector()
+    prefix_len = next(event.seq for event in events if event.kind == "verify_started")
+    altered = replace(
+        episode,
+        journal=tuple(events),
+        record=replace(episode.record, trajectory=projector.project(events)),
+        authority=replace(episode.authority, trace=projector.project(events[:prefix_len])),
+    )
+    report = audit(loads_episode(dumps_episode(altered)))
+    assert report["checks"]["projection_rebuild"] == report["checks"]["script_feedback_binding"] == "passed"
+    assert report["status"] == "failed"
+    assert "model_input_history_conflict" in {item["code"] for item in report["evidence_health"]["findings"]}
 
 
 def test_offline_audit_does_not_execute_tools_or_modify_saved_facts(monkeypatch):
