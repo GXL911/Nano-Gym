@@ -278,3 +278,90 @@ def test_rollout_collector_rejects_invalid_args():
     collector = RolloutCollector(SQLiteEnvironment(), SQLiteVerifier())
     with pytest.raises(ValueError):
         asyncio.run(collector.collect([sqlite_ledger_task()], ScriptedModel([]), group_size=0))
+    with pytest.raises(ValueError):
+        asyncio.run(collector.collect([sqlite_ledger_task()], ScriptedModel([]), max_retries=-1))
+
+
+def test_rollout_collector_retries_transient_masked_failure_with_incremented_attempt():
+    """Retryable/masked failures increment attempt on the SAME rollout_id without inflating group_size."""
+
+    class _FlakyOnceVerifier(SQLiteVerifier):
+        async def verify(self, public, private, state, trace=None):
+            if state.key.attempt == 0:
+                raise RuntimeError("transient verifier outage on attempt 0")
+            return await super().verify(public, private, state, trace)
+
+    valid_script = ScriptedModel([
+        ModelDecision("m1", (
+            ToolCall("t1", "execute_sql", json.dumps({"sql": "UPDATE accounts SET balance = balance - 150 WHERE name = 'alice'"})),
+            ToolCall("t2", "execute_sql", json.dumps({"sql": "UPDATE accounts SET balance = balance + 150 WHERE name = 'bob'"})),
+            ToolCall("t3", "execute_sql", json.dumps({"sql": "INSERT INTO transfers (from_acct, to_acct, amount) VALUES ('alice', 'bob', 150)"})),
+        )),
+        ModelDecision("m2", final_text="Done"),
+    ])
+    collector = RolloutCollector(SQLiteEnvironment(), _FlakyOnceVerifier(), max_concurrency=2)
+    task = sqlite_ledger_task(EpisodeKey("retry-run", "ledger", "T-retry", "r0"))
+    report = asyncio.run(collector.collect([task], valid_script, group_size=2, max_retries=2))
+
+    assert report.total_rollouts == 2
+    assert report.total_attempts == 4  # 2 rollouts x (attempt 0 masked + attempt 1 succeeded)
+    assert report.valid_unmasked == 2
+    assert report.masked_count == 0
+    for sample in report.samples:
+        assert sample.attempts_used == 2
+        assert len(sample.attempt_history) == 1
+        assert sample.attempt_history[0].identity.attempt == 0
+        assert sample.attempt_history[0].verification.mask_sample is True
+        assert sample.record.identity.attempt == 1
+        assert sample.record.identity.rollout_id == sample.attempt_history[0].identity.rollout_id
+        assert sample.record.identity.capture_id.endswith("-a1")
+        assert sample.reward == 1.0
+
+
+def test_rollout_collector_never_retries_terminal_failure():
+    """Terminal EpisodeFailure (e.g., environment mismatch) must stop at attempt=0."""
+    wrong_env_task = sqlite_ledger_task(EpisodeKey("term-run", "ledger", "T-bad", "r0"))
+    wrong_env_task = wrong_env_task.__class__(
+        key=wrong_env_task.key,
+        public=wrong_env_task.public,
+        private=wrong_env_task.private,
+        environment_name="wrong_environment_name",
+        task_version="1",
+    )
+    collector = RolloutCollector(SQLiteEnvironment(), SQLiteVerifier(), max_concurrency=2)
+    report = asyncio.run(collector.collect([wrong_env_task], ScriptedModel([]), group_size=1, max_retries=3))
+    assert report.total_rollouts == 1
+    assert report.total_attempts == 1
+    assert report.samples[0].attempts_used == 1
+    assert report.samples[0].record.failure is not None
+    assert report.samples[0].record.failure.terminal is True
+
+
+def test_sqlite_capture_and_offline_audit():
+    """SQLiteWorld supports verification-time snapshot capture and offline audit re-grading."""
+    from nano_gym.api import capture
+    from nano_gym.audit import audit_episode
+    from nano_gym.model import ScriptedStep
+    from nano_gym.storage import ScriptSpec
+
+    steps = (
+        ScriptedStep(ModelDecision("m1", (
+            ToolCall("t1", "execute_sql", json.dumps({"sql": "UPDATE accounts SET balance = balance - 150 WHERE name = 'alice'"})),
+            ToolCall("t2", "execute_sql", json.dumps({"sql": "UPDATE accounts SET balance = balance + 150 WHERE name = 'bob'"})),
+            ToolCall("t3", "execute_sql", json.dumps({"sql": "INSERT INTO transfers (from_acct, to_acct, amount) VALUES ('alice', 'bob', 150)"})),
+        ))),
+        ScriptedStep(ModelDecision("m2", final_text="Done"), requires_tool_results=("t1", "t2", "t3")),
+    )
+    stored = asyncio.run(capture(
+        sqlite_ledger_task(),
+        ScriptSpec("sqlite-transfer", "1", steps),
+        SQLiteEnvironment(),
+        SQLiteVerifier(),
+    ))
+    assert stored.authority.status == "available"
+    assert stored.authority.state_type == "sqlite_world/1"
+    audit = asyncio.run(audit_episode(stored))
+    assert audit["status"] == "passed"
+    assert audit["score"]["status"] == "matched"
+    assert audit["score"]["recomputed"]["reward"] == 1.0
+

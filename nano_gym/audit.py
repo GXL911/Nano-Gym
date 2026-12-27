@@ -90,6 +90,7 @@ async def audit_episode(episode: StoredEpisode) -> dict:
     elif snapshot.verifier_id != codec.verifier_id:
         score["reason"] = "the original verifier is not identified as a supported offline scorer"
     else:
+        state = None
         try:
             state = codec.restore(snapshot.data)
             verifier = codec.verifier_type()
@@ -98,6 +99,13 @@ async def audit_episode(episode: StoredEpisode) -> dict:
                          recomputed=asdict(regraded))
         except Exception as exc:
             score["reason"] = f"saved authority could not be regraded: {type(exc).__name__}: {exc}"
+        finally:
+            conn = getattr(state, "conn", None)
+            if conn is not None:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
     checks["score"] = {"matched": "passed", "not_applicable": "passed", "mismatch": "failed", "unobserved": "unobserved"}[score["status"]]
     status = "failed" if "failed" in checks.values() else "unobserved" if "unobserved" in checks.values() else "passed"
     return {"episode_id": eid, "status": status, "checks": checks, "score": score, "evidence_health": health}

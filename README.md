@@ -4,7 +4,7 @@
 
 Nano-Gym distills the core architectural contracts of [NVIDIA NeMo Gym](https://github.com/NVIDIA-NeMo/Gym) (`v0.7.0`) into a clean, inspectable single-process Python package with **zero third-party runtime dependencies**, **440+ automated tests**, real **OpenAI/vLLM-compatible HTTP inference**, **concurrent GRPO rollout collection with mask-safe advantage normalization**, an **isolated `:memory:` SQLite tool environment**, and **append-only trajectory auditing**.
 
-> **中文完整学习路径**：[P0–P5 阅读顺序与独立验收 (`docs/LEARNING_PATH.md`)](docs/LEARNING_PATH.md) · **Architecture Contract**：[`docs/ARCHITECTURE_CONTRACT_v0.1.md`](docs/ARCHITECTURE_CONTRACT_v0.1.md)
+> **中文完整学习路径**：[P0–P5 阅读顺序与独立验收 (`docs/LEARNING_PATH.md`)](docs/LEARNING_PATH.md) · **NeMo Gym 源码级架构对照与顺序导读**：[`docs/NEMO_GYM_ARCHITECTURE_COMPARISON.md`](docs/NEMO_GYM_ARCHITECTURE_COMPARISON.md) · **Architecture Contract**：[`docs/ARCHITECTURE_CONTRACT_v0.1.md`](docs/ARCHITECTURE_CONTRACT_v0.1.md)
 
 ---
 

@@ -29,7 +29,7 @@ class SnapshotVerifier:
             )
             if codec_key is None:
                 raise ValueError("no snapshot codec for this state type")
-            data = json.loads(json.dumps(asdict(state), allow_nan=False))
+            data = AUTHORITY_CODECS[codec_key].dump(state)
             self.snapshot = VerificationSnapshot(
                 "available", codec_key, data, deepcopy(trace),
                 verifier_id=AUTHORITY_CODECS[codec_key].identify_verifier(self.verifier),

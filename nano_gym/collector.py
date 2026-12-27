@@ -1,9 +1,13 @@
-"""Concurrent RLVR rollout collector with mask-safe GRPO group normalization.
+"""Concurrent RLVR rollout collector with attempt retries and GRPO grouping.
 
-Mirrors the rollout collection boundary of NVIDIA NeMo Gym: expands tasks into
-K rollouts per prompt, executes episodes concurrently with bounded concurrency,
-excludes masked/unscoreable episodes from reward statistics, and exports
-RL-ready JSONL records for GRPO / policy-gradient trainers.
+Mirrors two core responsibilities of NVIDIA NeMo Gym's rollout collection layer:
+1. Bounded async concurrency with logical-rollout vs. physical-attempt retries:
+   non-terminal/masked transient failures retry on the SAME logical rollout_id
+   with incremented attempt (0 -> 1 -> ...) so retries never inflate pass@k or
+   GRPO group size.
+2. Mask-safe GRPO group normalization and RL-ready JSONL export: masked or
+   unscoreable episodes receive advantage=None and are excluded from group
+   mean/std statistics.
 """
 from __future__ import annotations
 
@@ -23,7 +27,7 @@ from nano_gym.verifier import Verifier
 
 @dataclass(frozen=True)
 class RolloutSample:
-    """One collected rollout bound to its EpisodeRecord and GRPO advantage."""
+    """One logical rollout bound to its final EpisodeRecord, retries, and GRPO advantage."""
     task_id: str
     group_index: int
     record: EpisodeRecord
@@ -32,13 +36,17 @@ class RolloutSample:
     measurement_valid: bool
     evidence_healthy: bool
     advantage: float | None = None
+    attempts_used: int = 1
+    attempt_history: tuple[EpisodeRecord, ...] = ()
 
     def to_rl_dict(self) -> dict[str, Any]:
         return {
             "schema_version": "nano-gym.rl-rollout/1",
             "episode_key": asdict(self.record.identity),
+            "capture_id": self.record.identity.capture_id,
             "task_id": self.task_id,
             "group_index": self.group_index,
+            "attempts_used": self.attempts_used,
             "reward": self.reward,
             "advantage": self.advantage,
             "mask_sample": self.mask_sample,
@@ -55,6 +63,7 @@ class TaskGroupSummary:
     """Group-level reward and masking statistics for one prompt/task."""
     task_id: str
     total_rollouts: int
+    total_attempts: int
     valid_unmasked: int
     masked_count: int
     mean_reward: float | None
@@ -68,6 +77,7 @@ class RolloutBatchReport:
     samples: tuple[RolloutSample, ...]
     groups: tuple[TaskGroupSummary, ...]
     total_rollouts: int
+    total_attempts: int
     valid_unmasked: int
     masked_count: int
     healthy_count: int
@@ -81,8 +91,22 @@ class RolloutBatchReport:
         return target
 
 
+def _is_retryable(record: EpisodeRecord, *, retry_on_masked: bool) -> bool:
+    """Mirror NeMo Gym's terminal vs. retryable distinction.
+
+    Terminal EpisodeFailures (e.g., admission/environment mismatch) must never
+    retry. Non-terminal EpisodeFailures (terminal=False) and—when enabled—
+    masked measurement outages (mask_sample=True) retry under attempt + 1.
+    """
+    if record.failure is not None:
+        return not record.failure.terminal
+    if retry_on_masked and record.verification is not None:
+        return bool(record.verification.mask_sample)
+    return False
+
+
 class RolloutCollector:
-    """Asynchronous concurrent rollout collector with GRPO group normalization."""
+    """Asynchronous concurrent rollout collector with attempt retries & GRPO normalization."""
 
     def __init__(
         self,
@@ -105,10 +129,14 @@ class RolloutCollector:
         model: ModelAdapter,
         *,
         group_size: int = 1,
+        max_retries: int = 0,
+        retry_on_masked: bool = True,
         eps: float = 1e-8,
     ) -> RolloutBatchReport:
         if type(group_size) is not int or group_size < 1:
             raise ValueError("group_size must be a positive integer")
+        if type(max_retries) is not int or max_retries < 0:
+            raise ValueError("max_retries must be a non-negative integer")
         if eps < 0:
             raise ValueError("eps must be non-negative")
 
@@ -121,17 +149,28 @@ class RolloutCollector:
                 if group_size == 1
                 else f"{task.key.rollout_id}.g{group_index}"
             )
-            scoped_key = EpisodeKey(
-                run_id=task.key.run_id,
-                taskset=task.key.taskset,
-                task_id=task.key.task_id,
-                rollout_id=rollout_id,
-                attempt=task.key.attempt,
-            )
-            scoped_task = replace(task, key=scoped_key)
-            async with semaphore:
-                record = await runner.run(scoped_task, model)
+            prior_attempts: list[EpisodeRecord] = []
+            record: EpisodeRecord | None = None
 
+            for retry_idx in range(max_retries + 1):
+                attempt_num = task.key.attempt + retry_idx
+                scoped_key = EpisodeKey(
+                    run_id=task.key.run_id,
+                    taskset=task.key.taskset,
+                    task_id=task.key.task_id,
+                    rollout_id=rollout_id,
+                    attempt=attempt_num,
+                )
+                scoped_task = replace(task, key=scoped_key)
+                async with semaphore:
+                    record = await runner.run(scoped_task, model)
+
+                if retry_idx < max_retries and _is_retryable(record, retry_on_masked=retry_on_masked):
+                    prior_attempts.append(record)
+                    continue
+                break
+
+            assert record is not None
             verification = record.verification
             if verification is not None:
                 reward = verification.reward
@@ -151,6 +190,8 @@ class RolloutCollector:
                 mask_sample=masked,
                 measurement_valid=valid,
                 evidence_healthy=healthy,
+                attempts_used=len(prior_attempts) + 1,
+                attempt_history=tuple(prior_attempts),
             )
 
         jobs = [
@@ -160,7 +201,7 @@ class RolloutCollector:
         ]
         raw_samples = await asyncio.gather(*jobs)
 
-        # Group by (task_id) while preserving input order for GRPO normalization.
+        # Group by task_id while preserving input order for GRPO normalization.
         grouped: dict[str, list[RolloutSample]] = {}
         for sample in raw_samples:
             grouped.setdefault(sample.task_id, []).append(sample)
@@ -192,6 +233,7 @@ class RolloutCollector:
             group_summaries.append(TaskGroupSummary(
                 task_id=task_id,
                 total_rollouts=len(items),
+                total_attempts=sum(s.attempts_used for s in items),
                 valid_unmasked=len(valid_rewards),
                 masked_count=len(items) - len(valid_rewards),
                 mean_reward=mean_r,
@@ -200,12 +242,14 @@ class RolloutCollector:
             ))
 
         total = len(normalized_samples)
+        total_attempts = sum(g.total_attempts for g in group_summaries)
         valid_total = sum(g.valid_unmasked for g in group_summaries)
         healthy_total = sum(g.healthy_count for g in group_summaries)
         return RolloutBatchReport(
             samples=tuple(normalized_samples),
             groups=tuple(group_summaries),
             total_rollouts=total,
+            total_attempts=total_attempts,
             valid_unmasked=valid_total,
             masked_count=total - valid_total,
             healthy_count=healthy_total,
