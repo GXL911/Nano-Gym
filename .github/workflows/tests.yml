@@ -25,6 +25,7 @@ jobs:
       - run: python -m examples.p3_fault_matrix
       - run: python -m examples.p4_environment_demo
       - run: python -m examples.p5_persistence_demo --output outputs/episodes.jsonl > outputs/p5-summary.json
+      - run: python -m examples.p6_grpo_rollout_demo > outputs/p6-grpo-summary.json
       - run: python tools/installed_smoke.py > outputs/installed-smoke.json
       - name: Upload teaching test and installed-package evidence
         if: always()

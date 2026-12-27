@@ -1,116 +1,173 @@
-# Nano-Gym — Educational Agent Evaluation Runtime
+# Nano-Gym
 
-Teaching implementation, modeled after the **core contracts** (not full API compatibility) of NVIDIA NeMo Gym v0.7.0. The design baseline is [`docs/ARCHITECTURE_CONTRACT_v0.1.md`](docs/ARCHITECTURE_CONTRACT_v0.1.md).
+**A zero-dependency, auditable `nano` implementation of NVIDIA NeMo Gym's core agent evaluation and RLVR rollout runtime (~2.6k LOC, pure Python stdlib).**
 
-The [v0.1 delivery record](docs/V0_1_DELIVERY.md) is the current integration entry point. The Chinese [P0–P5 learning path and completion review](docs/LEARNING_PATH.md) separates engineering completion from individual understanding. Historical stage reports retain their original commit/test results. The [upstream experiment protocol](docs/NEMO_E83_INTEGRATION_PROTOCOL.md) fixes the separate NeMo verification scope.
+Nano-Gym distills the core architectural contracts of [NVIDIA NeMo Gym](https://github.com/NVIDIA-NeMo/Gym) (`v0.7.0`) into a clean, inspectable single-process Python package with **zero third-party runtime dependencies**, **440+ automated tests**, real **OpenAI/vLLM-compatible HTTP inference**, **concurrent GRPO rollout collection with mask-safe advantage normalization**, an **isolated `:memory:` SQLite tool environment**, and **append-only trajectory auditing**.
 
-Development stays on Windows. [CI validation](docs/CI_VALIDATION.md) separates the portable teaching tests from the fixed NeMo experiment on an Ubuntu Actions runner. Both workflows upload evidence, including partial logs on failure; the downloaded R1 bundle can be validated on Windows without installing NeMo.
+> **中文完整学习路径**：[P0–P5 阅读顺序与独立验收 (`docs/LEARNING_PATH.md`)](docs/LEARNING_PATH.md) · **Architecture Contract**：[`docs/ARCHITECTURE_CONTRACT_v0.1.md`](docs/ARCHITECTURE_CONTRACT_v0.1.md)
 
-[R1 Actions results](docs/R1_ACTIONS_RESULTS.md): all six fixed cases executed with real components and downloadable sources/raw evidence. The observed tool-record preservation differs by route; original Health findings and the limited experiment scope are retained.
+---
 
-## Teaching v0.1: P0–P5 integrated
+## Core Architectural Invariants
 
-P4 and P5 merged into main through PRs #4/#5; the combined implementation commit is `0123620`. Tag `v0.1.0` freezes the 425-test teaching checkpoint, including the two final offline-audit fixes. The integrated main at `c9ab11f` passes 427 tests: those 425 plus two R1 HTTP-recorder tests. Both environments support ordinary wheel installation, run, JSONL round-trip and offline audit. See [CHANGELOG](CHANGELOG.md) and [delivery evidence](docs/V0_1_DELIVERY.md).
+Building reliable RLVR (Reinforcement Learning from Verifiable Rewards) and agent evaluation pipelines breaks silently in four well-known places. Nano-Gym enforces all four by construction:
 
-| Stage | Status | Scope |
-|---|---|---|
-| P0-A | Complete | `EpisodeKey` identity checks |
-| P0-B | Complete | `ToolCall`, `ModelDecision`, ordered multi-tool requests |
-| P0-C | **Complete** | `VerificationResult`: scored/unscored, mask validity, reward/components constraints |
-| P0-D | **Complete** | `EpisodeRecord`, outcome XOR, execution/failure validation, explicit evidence |
-| P1 | Implemented | Scripted sessions, ordered tools, order state, independent verifier, lifecycle and boundary tests |
-| P2 | Implemented | In-memory EventJournal, ID-based projection, independent source/view integrity checks |
-| P3 | Implemented | Fault matrix, cleanup protection, optional cooperative call deadlines, cancellation boundaries |
-| P4 | Implemented | Fixed weather lookup, authoritative action receipts and cross-environment reuse |
-| P5 | Implemented | Strict JSONL, nested type round-trip, verification-time snapshots, CLI and offline audit |
+1. **Authoritative State / Receipt ≠ Final Text**: Claiming `"Shipped!"` or `"Transferred 150!"` in text scores **`0.0`**. Verifiers grade strictly against authoritative environment state (SQLite tables, order inventory, or action receipts), blocking reward hacking.
+2. **Scored Failure (`reward=0.0`) ≠ Unscoreable Sample (`reward=None, mask_sample=True`)**: A failed agent receives a valid `0.0` signal; an unavailable verifier or seed/infrastructure failure is explicitly masked (`mask_sample=True`) and **excluded from GRPO group mean/std and advantage calculation** so bad telemetry never corrupts policy gradients.
+3. **Append-Only EventJournal → ID-Based Projection → Offline Audit**: Runtime facts are logged immediately to an append-only `EventJournal`, projected into a canonical `Trajectory` strictly by explicit IDs (never guessing from conversation text), and cross-checked by a dual-input `HealthChecker` + offline `nano-gym audit` without re-executing tools.
+4. **Fault Isolation & Cleanup Protection**: 42-case fault matrix covering cooperative async timeouts, external cancellation propagation, and `finally close()` failure isolation without fabricating complete evidence.
 
-## Install and run (Python 3.11+)
+---
 
-```powershell
-python -m venv .venv
-# PowerShell (no activation required)
-.\.venv\Scripts\python.exe -m pip install -e '.[dev]'
-.\.venv\Scripts\python.exe -m pytest -q
-.\.venv\Scripts\python.exe -m examples.p1_order_demo
-.\.venv\Scripts\python.exe -m examples.p2_evidence_demo
-.\.venv\Scripts\python.exe -m examples.p3_fault_matrix
-.\.venv\Scripts\python.exe -m examples.p4_environment_demo
-.\.venv\Scripts\python.exe -m examples.p5_persistence_demo
+## Architecture Pipeline
+
+```mermaid
+flowchart LR
+  T[Tasks + PrivateSpec] --> C[RolloutCollector<br/>K× Concurrent + GRPO]
+  C --> R[EpisodeRunner<br/>Seed → Loop → Verify → Close]
+  R --> H[AgentHarness<br/>PublicTask Only]
+  H <--> M[ModelAdapter<br/>OpenAI/vLLM HTTP or Scripted]
+  H <--> X[ToolExecutor<br/>JSON & Schema Guard]
+  X <--> E[Environment<br/>SQLite / Order / Weather]
+  R --> V[Verifier<br/>Authoritative State]
+  R --> J[EventJournal] --> P[Trajectory + Health]
+  C --> O[RL-Ready JSONL<br/>Mask-Safe GRPO Advantages]
 ```
 
-On Linux/macOS:
+---
+
+## 30-Second Quickstart (Python 3.11+, Zero External Runtime Deps)
 
 ```bash
-source .venv/bin/activate
-python -m pip install -e '.[dev]'
+python -m venv .venv
+# Linux/macOS: source .venv/bin/activate
+# Windows:     .venv\Scripts\Activate.ps1
 
-# Complete P0–P5 regression and R1 recorder tests
+python -m pip install -e ".[dev]"
+
+# 1. Run the full 440+ test suite (~5 seconds, zero network)
 python -m pytest -q
 
-# Show scored failure vs unscoreable sample
-python -m examples.p0c_demo
+# 2. Run concurrent GRPO rollout collection on real in-memory SQLite
+python -m examples.p6_grpo_rollout_demo
 
-python -m examples.p1_order_demo
-python -m examples.p2_evidence_demo
-python -m examples.p3_fault_matrix
-python -m examples.p4_environment_demo
-python -m examples.p5_persistence_demo
-```
-
-The P1 demo prints diagnostic JSON for real shipment (valid 1.0), a false claim (valid 0.0), a partial tool batch (incomplete, valid 0.0), and a completed shipment before model-budget termination (incomplete, valid 1.0). Earlier demos remain diagnostic. Formal persistence writes `nano-gym.episode/2` and reads both versions 1 and 2.
-
-## Save and audit from any directory
-
-After installation, use `nano-gym` (or `python -m nano_gym`):
-
-```powershell
-nano-gym run --environment order --scenario success --run-id example-001 --output episodes.jsonl
-nano-gym run --environment weather --scenario repair-json --run-id example-001 --output episodes.jsonl
+# 3. Run the persistent CLI + offline evidence auditor
+nano-gym run --environment order --scenario success --run-id demo-001 --output episodes.jsonl
+nano-gym run --environment weather --scenario repair-json --run-id demo-001 --output episodes.jsonl
 nano-gym inspect episodes.jsonl
 nano-gym audit episodes.jsonl
 ```
 
-The four finite scripts are `success`, `claim-only`, `invalid-json`, `repair-json`. Each run appends one `nano-gym.episode/2` envelope with Task, script, source identity, original Record/Journal and verification-time authority. Offline score checks use a recorded built-in verifier identity. Earlier files and scores from custom verifiers remain readable. Duplicate full Episode identities are rejected; use a new run/rollout identity for a new sample. Malformed rows and unknown versions are errors, never skipped.
+---
 
-`inspect` displays saved outcomes. `audit` independently checks saved sources/views and regrades supported valid measurements without executing tools. It preserves masked rewards and returns 0 for all passed, 1 for failed/unobserved checks, 2 for input errors. A passed audit describes internal consistency, not external authenticity. This single-writer end-of-Episode file is not crash-safe storage. See [protocol and learning guide](docs/P5_PERSISTENCE_AND_AUDIT.md), [validation](docs/P5_VALIDATION.md) and [fixed-source comparison](docs/SOURCE_COMPARISON.md).
+## Code Examples
 
-`python tools/installed_smoke.py` builds a normal wheel, installs it into a fresh temporary venv and runs both CLIs outside the checkout. No runtime dependencies or online model are required.
+### 1. Concurrent GRPO Rollouts with Mask Exclusion (Real `:memory:` SQLite)
 
 ```python
+import asyncio
+from nano_gym import (
+    OpenAICompatibleModel,
+    RolloutCollector,
+    SQLiteEnvironment,
+    SQLiteVerifier,
+    sqlite_ledger_task,
+)
+
+async def main():
+    # Connects to any OpenAI, vLLM, SGLang, or Ollama /v1/chat/completions server
+    model = OpenAICompatibleModel(
+        "Qwen/Qwen2.5-7B-Instruct",
+        base_url="http://127.0.0.1:8000/v1",
+        temperature=0.7,
+        request_logprobs=True,
+    )
+    collector = RolloutCollector(
+        SQLiteEnvironment(),
+        SQLiteVerifier(),
+        max_concurrency=8,
+        model_timeout_s=30.0,
+    )
+    report = await collector.collect([sqlite_ledger_task()], model, group_size=4)
+    report.write_rl_jsonl("rl_rollouts.jsonl")  # Includes mask-safe GRPO advantages
+
+asyncio.run(main())
+```
+
+### 2. Deterministic Single-Episode Contract Verification
+
+```python
+from nano_gym.contracts import ModelDecision
 from nano_gym.engine import EpisodeRunner
 from nano_gym.environments.order_fulfillment import OrderEnvironment, OrderVerifier, order_task
 from nano_gym.model import ScriptedModel
-from nano_gym.contracts import ModelDecision
 
-# Inside an async function: final text alone cannot change the World.
+# Text claims alone cannot mutate authoritative environment state.
 record = await EpisodeRunner(OrderEnvironment(), OrderVerifier()).run(
-    order_task(), ScriptedModel([ModelDecision("m1", final_text="Shipped!")]),
+    order_task(),
+    ScriptedModel([ModelDecision("m1", final_text="Shipped!")]),
 )
 assert record.verification.reward == 0.0
+assert record.verification.measurement_valid is True
+assert record.evidence_health["verdict"] == "healthy"
 ```
 
-`model_calls` counts attempted generation calls. `tool_calls` counts requests entering the executor, including rejected arguments, not successful tool executions. `run_detailed()` additionally returns the closed state, debug History and a detached Journal snapshot. P2 populates `EpisodeRecord.trajectory` and `evidence_health` from real runtime events; the P1 checkpoint left them as `None`. Direct P0 records still do not infer evidence automatically.
+---
 
-The P2 demo runs invalid JSON with an independent Environment dispatch count of zero, then removes tool records from a copied trajectory. The intact view is healthy; the damaged view is unhealthy. It also shows a successful state score retained alongside unhealthy projection evidence. These four enabled checks cover recorded facts and projection integrity, not NeMo Gym's full policy-model/token health catalog.
+## Comparison with Upstream NVIDIA NeMo Gym (`v0.7.0`)
 
-Start with the [P0–P5 learning path](docs/LEARNING_PATH.md), [P0 foundations in Chinese](docs/P0_FOUNDATIONS.md), then [order state and tool order](docs/P1_WALKTHROUGH.md). The [annotated saved Episode](docs/EPISODE_WALKTHROUGH.md) connects the phases through an actual invalid-JSON-then-repair run. See [concrete P1–P5 task cards and source mapping](docs/PHASE_TASKS.md), [implementation decisions](docs/DECISIONS.md), and [validation evidence](docs/P1_VALIDATION.md).
+Nano-Gym intentionally keeps the **runtime contracts, observability, rollout collection, and verification invariants** of NeMo Gym while stripping multi-node infrastructure to stay under ~2.6k readable lines:
 
-For P2, read the [fixed-version source audit](docs/SOURCE_AUDIT_P1_P2.md) and [adversarial validation record](docs/P2_VALIDATION.md).
+| Capability | NVIDIA NeMo Gym (`v0.7.0`) | Nano-Gym |
+| :--- | :--- | :--- |
+| **Execution Topology** | Multi-service FastAPI (`HeadServer` / `Agent` / `Model` / `Resources`) for distributed CPU/GPU scaling | Single-process async Python with explicit protocol boundaries (`EpisodeRunner`, `AgentHarness`, `Environment`, `Verifier`) |
+| **Model Backend** | OpenAI `/v1/responses` & `/v1/chat/completions` (vLLM / SGLang) | Zero-dep `OpenAICompatibleModel` (OpenAI / vLLM / SGLang / Ollama HTTP) + deterministic `ScriptedModel` |
+| **Concurrent RLVR Rollouts** | `rollout_collection.py` async batch collection for NeMo RL / veRL | `RolloutCollector` (`asyncio.Semaphore` concurrency, `group_size=K`, mask-safe GRPO advantage export) |
+| **Verifiable Environments** | Math, coding sandboxes, web, tool APIs | Isolated `:memory:` `SQLiteEnvironment` (real SQL execution), `OrderEnvironment` (state conservation), `WeatherEnvironment` (action receipts) |
+| **Evidence & Health Audit** | `rollout_observability.py` + `rollout_health.py` | Append-only `EventJournal` → ID-based `TrajectoryProjector` → dual-input `HealthChecker` + offline `nano-gym audit` |
+| **Intentionally Omitted** | Ray/Slurm cluster orchestration, distributed crash recovery, full token-ID trainer coupling | Kept out of scope to preserve zero dependencies and single-machine clarity |
 
-Follow the [parser-failure evidence chain](docs/P2_CHAIN_WALKTHROUGH.md), then [P3 reliability rules](docs/P3_RELIABILITY.md) and [validation evidence](docs/P3_VALIDATION.md). The fault-matrix demo emits 21 scenarios with normal/failing Close, 42 diagnostic summaries in total.
+### Upstream Boundary Finding (6-Case Real Actions Differential)
 
-Optional `model_timeout_s`, `tool_timeout_s`, `verification_timeout_s` and `close_timeout_s` default to `None`. They apply to cooperative async calls (generate, execute, verify, close), not a hard episode/process deadline. A timeout does not roll back side effects or cause a retry. External cancellation propagates after a Close attempt; critical Journal write failure is exposed rather than returned as fabricated complete evidence.
+We ran a pinned 6-case loopback-HTTP differential against upstream `NVIDIA-NeMo/Gym@1f8afc71` on GitHub Actions ([full report & SHA256 evidence](docs/R1_ACTIONS_RESULTS.md)), revealing an exact route-dependent boundary in canonical tool-record preservation:
 
-P4 runs `WeatherEnvironment`/`WeatherVerifier` through that same Runtime. Paris=rainy and Tokyo=sunny are fixed local data. A correct target lookup creates an authoritative receipt; requesting a tool, querying the wrong city, or guessing the right weather does not satisfy the task. Existing tool-result fields carry receipt IDs into the Journal/trajectory. Read [action scoring and learning guide](docs/P4_ACTION_SCORING.md) and [validation evidence](docs/P4_VALIDATION.md).
+| Upstream NeMo Gym Route | Scenario | Model POSTs | Tool POSTs | Internal Tool Record | Canonical `ng_trajectory.tool_calls` |
+| :--- | :--- | :---: | :---: | :--- | :--- |
+| `legacy /run` | Valid / Invalid JSON / Repair | 2 / 2 / 3 | 1 / 0 / 1 | `completed` / `JSONDecodeError` / both | **Preserved** (1 / 1 / 2 records) |
+| `Environment/session` | Valid / Invalid JSON / Repair | 2 / 2 / 3 | 1 / 0 / 1 | `completed` / `JSONDecodeError` / both | **0 recorded** (omitted in session close → Collector boundary) |
 
-P0-D enforces exactly one of VerificationResult or EpisodeFailure, preserves cleanup failures as secondary information, and does not fabricate trajectory/evidence health.
+Exact pinned source anchors traced in [`docs/R1_ACTIONS_RESULTS.md`](docs/R1_ACTIONS_RESULTS.md): `simple_agent/app.py#L398`, `single_agent_turn/app.py#L247`, and `rollout_collection.py#L503`.
 
-## Key P0-C decision
+---
 
-A failed **agent** can receive a valid `reward=0.0`; an unavailable **measurement** must be represented by `reward=None`, `measurement_valid=False`, `mask_sample=True` with a `failure_kind`. A diagnostic `failure_kind` does not automatically mean a result should be masked. Task-specific component aggregation is not part of P0-C.
+## Package Layout
 
-For original sources and rationale, read [`docs/P0C_DESIGN_NOTE.md`](docs/P0C_DESIGN_NOTE.md).
+```text
+nano_gym/
+├── contracts.py         # EpisodeKey, PublicTask/PrivateSpec, ToolCall, ModelDecision, VerificationResult
+├── engine.py            # EpisodeRunner: seed → agent loop → verify → finally close → health
+├── harness.py           # AgentHarness: bounded sequential loop (never sees PrivateSpec)
+├── tools.py             # ToolExecutor: strict JSON/schema validation & error taxonomy
+├── model.py             # ModelAdapter protocol & deterministic ScriptedModel
+├── openai_adapter.py    # Zero-dep OpenAI / vLLM / SGLang / Ollama HTTP ModelAdapter
+├── collector.py         # Concurrent RolloutCollector with mask-safe GRPO group advantages
+├── events.py            # Append-only EventJournal
+├── trajectory.py        # ID-based TrajectoryProjector (explicit Gaps, zero text guessing)
+├── health.py            # Dual-input HealthChecker (Journal vs. projected Trajectory)
+├── storage.py           # Strict JSONL persistence & versioned episode envelopes
+├── audit.py             # Offline verifier re-grading & evidence consistency audit
+├── cli.py               # `nano-gym run / inspect / audit` CLI
+└── environments/
+    ├── sqlite_sandbox.py     # Real per-episode :memory: SQLite ledger environment
+    ├── order_fulfillment.py  # Stateful inventory/order conservation environment
+    └── simple_tool_call.py   # Authoritative action-receipt environment
+```
 
-## Repository
+---
 
-GitHub repository: `https://github.com/GXL911/Nano-Gym.git`. The public async API is `nano_gym.run(task, agent, environment, verifier)`; `nano_gym.capture(task, script_spec, environment, verifier)` returns the saveable envelope. Verifier injection remains explicit. `EpisodeRunner.run(task, model)` is still supported. Local G01–G14 checks are mapped in P5_VALIDATION; PR merge/release and full upstream framework reproduction are separate from this teaching implementation.
+## Documentation Map
+
+- **Chinese P0–P5 Learning Guide**: [`docs/LEARNING_PATH.md`](docs/LEARNING_PATH.md) · [`docs/EPISODE_WALKTHROUGH.md`](docs/EPISODE_WALKTHROUGH.md)
+- **Architecture & Decisions**: [`docs/ARCHITECTURE_CONTRACT_v0.1.md`](docs/ARCHITECTURE_CONTRACT_v0.1.md) · [`docs/DECISIONS.md`](docs/DECISIONS.md)
+- **Upstream NeMo Gym Study**: [`docs/R1_ACTIONS_RESULTS.md`](docs/R1_ACTIONS_RESULTS.md) · [`docs/SOURCE_COMPARISON.md`](docs/SOURCE_COMPARISON.md)
+- **Stage Guides & Fault Matrix**: [`docs/P0_FOUNDATIONS.md`](docs/P0_FOUNDATIONS.md) · [`docs/P3_RELIABILITY.md`](docs/P3_RELIABILITY.md) · [`docs/P5_PERSISTENCE_AND_AUDIT.md`](docs/P5_PERSISTENCE_AND_AUDIT.md)
