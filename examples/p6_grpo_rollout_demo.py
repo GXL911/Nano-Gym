@@ -65,22 +65,30 @@ async def _main() -> None:
     report = await collector.collect([sqlite_ledger_task()], _MixedPolicyModel(), group_size=4)
     with tempfile.TemporaryDirectory() as tmp:
         out_path = report.write_rl_jsonl(Path(tmp) / "rl_rollouts.jsonl")
+        audit_path = report.write_audit_jsonl(Path(tmp) / "audit_episodes.jsonl")
         lines = out_path.read_text(encoding="utf-8").splitlines()
+        audit_lines = audit_path.read_text(encoding="utf-8").splitlines()
 
     summary = {
         "total_rollouts": report.total_rollouts,
         "valid_unmasked": report.valid_unmasked,
+        "eligible_count": report.eligible_count,
         "masked_count": report.masked_count,
+        "contaminated_if_unfiltered_count": report.contaminated_if_unfiltered_count,
         "healthy_count": report.healthy_count,
         "jsonl_rows": len(lines),
+        "audit_rows": len(audit_lines),
         "group_summary": {
             "task_id": report.groups[0].task_id,
+            "taskset": report.groups[0].group_key.taskset,
             "mean_reward": round(report.groups[0].mean_reward, 4),
             "std_reward": round(report.groups[0].std_reward, 4),
         },
         "samples": [{
             "rollout_id": s.record.identity.rollout_id,
             "reward": s.reward,
+            "eligible": s.training_eligibility.eligible,
+            "eligibility_reason": s.training_eligibility.reason,
             "mask_sample": s.mask_sample,
             "advantage": None if s.advantage is None else round(s.advantage, 4),
         } for s in report.samples],

@@ -34,22 +34,31 @@ async def audit_episode(episode: StoredEpisode) -> dict:
     check("record_outcome_binding", len(seals) == 1 and all(
         _same(seals[0].payload.get(name), value) for name, value in outcome.items()
     ))
-    outputs = [event for event in events if event.kind == "model_output"]
-    decisions = [event.payload.get("decision") for event in outputs]
-    declared = [asdict(step.decision) for step in episode.script.steps]
-    check("script_output_binding", len(decisions) <= len(declared) and _same(decisions, declared[:len(decisions)]))
-    feedback_ok = len(outputs) <= len(episode.script.steps)
-    for output, step in zip(outputs, episode.script.steps):
-        parents = [event for event in events if event.kind == "model_call"
-                   and event.invocation_id == output.invocation_id and event.episode_id == output.episode_id]
-        history = parents[0].payload.get("history") if len(parents) == 1 else None
-        if not isinstance(history, list):
-            feedback_ok = False
-            continue
-        observed = {item.get("tool_call_id") for item in history
-                    if isinstance(item, dict) and item.get("role") == "tool" and isinstance(item.get("tool_call_id"), str)}
-        feedback_ok &= set(step.requires_tool_results) <= observed
-    check("script_feedback_binding", feedback_ok)
+    is_live_capture = (
+        episode.script.name == "__live_model__"
+        and episode.script.version == "live"
+        and len(episode.script.steps) == 0
+    )
+    if is_live_capture:
+        checks["script_output_binding"] = "not_applicable"
+        checks["script_feedback_binding"] = "not_applicable"
+    else:
+        outputs = [event for event in events if event.kind == "model_output"]
+        decisions = [event.payload.get("decision") for event in outputs]
+        declared = [asdict(step.decision) for step in episode.script.steps]
+        check("script_output_binding", len(decisions) <= len(declared) and _same(decisions, declared[:len(decisions)]))
+        feedback_ok = len(outputs) <= len(episode.script.steps)
+        for output, step in zip(outputs, episode.script.steps):
+            parents = [event for event in events if event.kind == "model_call"
+                       and event.invocation_id == output.invocation_id and event.episode_id == output.episode_id]
+            history = parents[0].payload.get("history") if len(parents) == 1 else None
+            if not isinstance(history, list):
+                feedback_ok = False
+                continue
+            observed = {item.get("tool_call_id") for item in history
+                        if isinstance(item, dict) and item.get("role") == "tool" and isinstance(item.get("tool_call_id"), str)}
+            feedback_ok &= set(step.requires_tool_results) <= observed
+        check("script_feedback_binding", feedback_ok)
     codec = AUTHORITY_CODECS.get(snapshot.state_type)
     if snapshot.status == "available":
         check("authority_identity", codec is not None and _same(snapshot.data.get("key"), asdict(record.identity))

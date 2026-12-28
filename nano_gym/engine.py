@@ -1,6 +1,7 @@
 """Seed -> Agent Loop -> Verify -> Close. No environment-specific branches."""
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, is_dataclass
 import sys
+from typing import Any
 
 from nano_gym.contracts import EpisodeFailure, EpisodeRecord, ExecutionSummary, Task, VerificationResult
 from nano_gym.environment import Environment
@@ -8,6 +9,7 @@ from nano_gym.events import Event, EventJournal
 from nano_gym.health import HealthChecker
 from nano_gym.harness import AgentHarness, HarnessResult
 from nano_gym.model import ModelAdapter
+from nano_gym.openai_adapter import ACTIVE_MODEL_TIMEOUT_S
 from nano_gym.tools import ToolExecutor
 from nano_gym.timeouts import CallTimeoutError, await_call, validate_timeout
 from nano_gym.trajectory import TrajectoryProjector
@@ -25,6 +27,7 @@ class EpisodeRun:
     state: object | None
     harness: HarnessResult | None
     journal: tuple[Event, ...] = ()
+    call_metadata: tuple[dict[str, Any], ...] = ()
 
 
 class EpisodeRunner:
@@ -71,6 +74,8 @@ class EpisodeRunner:
 
         cleanup_failures: list[EpisodeFailure] = []
         harness_result = None
+        session = None
+        call_metadata: tuple[dict[str, Any], ...] = ()
         try:
             # Every fallible operation after successful seed is protected.
             journal.append("seed_completed", "runner", {})
@@ -88,7 +93,17 @@ class EpisodeRunner:
                     harness_result = self._setup_failure("tool_schema_error", exc)
                     journal.append("schema_error", "runner", {"error_type": type(exc).__name__, "error_message": str(exc)})
             if harness_result is None:
-                harness_result = await self.harness.run(task.public, session, state, self.environment, executor, journal)
+                timeout_token = ACTIVE_MODEL_TIMEOUT_S.set(self.harness.model_timeout_s)
+                try:
+                    harness_result = await self.harness.run(task.public, session, state, self.environment, executor, journal)
+                finally:
+                    ACTIVE_MODEL_TIMEOUT_S.reset(timeout_token)
+            raw_meta = getattr(session, "call_metadata", None) if session is not None else None
+            if raw_meta:
+                call_metadata = tuple(
+                    asdict(item) if is_dataclass(item) else dict(item)
+                    for item in raw_meta
+                )
             execution = harness_result.execution
             journal.append("agent_end", "runner", {
                 "execution": asdict(execution), "error_type": harness_result.error_type,
@@ -125,7 +140,8 @@ class EpisodeRunner:
                     raise
                 active_error.add_note(f"Cleanup evidence error: {type(audit_error).__name__}: {audit_error}")
         return self._finish(task, execution, journal, state=state, harness=harness_result,
-                            verification=verification, cleanup_failures=tuple(cleanup_failures), seeded=True)
+                            verification=verification, cleanup_failures=tuple(cleanup_failures),
+                            seeded=True, call_metadata=call_metadata)
 
     async def _close(self, task: Task, state: object, journal: EventJournal,
                      cleanup_failures: list[EpisodeFailure]) -> None:
@@ -170,6 +186,7 @@ class EpisodeRunner:
         state: object | None = None, harness: HarnessResult | None = None,
         verification: VerificationResult | None = None, failure: EpisodeFailure | None = None,
         cleanup_failures: tuple[EpisodeFailure, ...] = (), seeded: bool = False,
+        call_metadata: tuple[dict[str, Any], ...] = (),
     ) -> EpisodeRun:
         journal.append("episode_end", "runner", {
             "event_count_before_end": len(journal), "execution": asdict(execution), "seeded": seeded,
@@ -183,7 +200,7 @@ class EpisodeRunner:
         return EpisodeRun(EpisodeRecord(
             task.key, execution, verification=verification, failure=failure,
             cleanup_failures=cleanup_failures, trajectory=trace, evidence_health=health,
-        ), state, harness, events)
+        ), state, harness, events, call_metadata)
 
     @staticmethod
     def _setup_failure(reason: str, exc: Exception) -> HarnessResult:

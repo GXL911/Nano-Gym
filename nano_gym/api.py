@@ -40,6 +40,9 @@ class SnapshotVerifier:
         return await self.verifier.verify(public, private, state, trace)
 
 
+LIVE_MODEL_SCRIPT = ScriptSpec("__live_model__", "live", ())
+
+
 async def capture(task, script: ScriptSpec, environment, verifier, *, code_revision=None, **limits) -> StoredEpisode:
     """Run a finite script and capture a detached, serializable audit envelope.
 
@@ -52,4 +55,14 @@ async def capture(task, script: ScriptSpec, environment, verifier, *, code_revis
     observer = SnapshotVerifier(verifier)
     result = await EpisodeRunner(environment, observer, **limits).run_detailed(deepcopy(task), ScriptedModel(script.steps))
     stored = StoredEpisode(task, script, provenance, result.record, result.journal, observer.snapshot)
+    return loads_episode(dumps_episode(stored))
+
+
+async def capture_model(task, model, environment, verifier, *, code_revision=None, **limits) -> StoredEpisode:
+    """Run any ModelAdapter (including OpenAI/vLLM HTTP) and capture an auditable envelope."""
+    provenance = current_provenance(code_revision)
+    frozen_task = deepcopy(task)
+    observer = SnapshotVerifier(verifier)
+    result = await EpisodeRunner(environment, observer, **limits).run_detailed(deepcopy(frozen_task), model)
+    stored = StoredEpisode(frozen_task, LIVE_MODEL_SCRIPT, provenance, result.record, result.journal, observer.snapshot)
     return loads_episode(dumps_episode(stored))

@@ -365,3 +365,239 @@ def test_sqlite_capture_and_offline_audit():
     assert audit["score"]["status"] == "matched"
     assert audit["score"]["recomputed"]["reward"] == 1.0
 
+
+def test_p61_grpo_group_identity_prevents_task_id_collision():
+    """Tasks sharing task_id across different tasksets/specs must never merge into one GRPO group."""
+    from nano_gym.contracts import PrivateSpec, PublicTask, Task
+
+    task_a = sqlite_ledger_task(EpisodeKey("run-1", "ledger-A", "T001", "rA"))
+    task_b = Task(
+        key=EpisodeKey("run-1", "ledger-B", "T001", "rB"),
+        public=PublicTask(
+            prompt="Keep balances unchanged (alice=500, bob=200).",
+            tools_allowed=("execute_sql",),
+        ),
+        private=PrivateSpec(
+            expected_final_state={
+                "accounts": {"alice": 500, "bob": 200},
+                "transfers": [],
+                "total_balance": 700,
+            },
+            scoring_rule="sqlite_ledger_v1",
+        ),
+        environment_name="sqlite_ledger",
+        task_version="1",
+    )
+
+    no_op = ScriptedModel([ModelDecision("m1", final_text="No changes needed.")])
+    collector = RolloutCollector(SQLiteEnvironment(), SQLiteVerifier(), max_concurrency=2)
+    report = asyncio.run(collector.collect([task_a, task_b], no_op, group_size=2))
+
+    assert len(report.groups) == 2
+    assert report.groups[0].group_key.taskset == "ledger-A"
+    assert report.groups[1].group_key.taskset == "ledger-B"
+    assert report.groups[0].group_key.task_fingerprint != report.groups[1].group_key.task_fingerprint
+    assert report.groups[0].mean_reward == 0.0
+    assert report.groups[1].mean_reward == 1.0
+    assert [s.advantage for s in report.samples] == [0.0, 0.0, 0.0, 0.0]
+
+
+def test_p62_model_outage_is_ineligible_retried_and_never_contaminates_grpo():
+    """Model server TimeoutError must trigger retries and never poison sibling GRPO advantages."""
+
+    def offline_transport(*args):
+        raise TimeoutError("offline")
+
+    offline_model = OpenAICompatibleModel("mock-qwen", transport=offline_transport)
+    collector = RolloutCollector(SQLiteEnvironment(), SQLiteVerifier(), max_concurrency=2)
+    report = asyncio.run(collector.collect([sqlite_ledger_task()], offline_model, group_size=1, max_retries=2))
+
+    sample = report.samples[0]
+    assert sample.record.execution.status == "failed"
+    assert sample.record.execution.stop_reason == "model_error"
+    assert sample.reward == 0.0  # Diagnostic DB verification score preserved honestly
+    assert sample.evidence_healthy is True
+    assert sample.training_eligibility.eligible is False
+    assert sample.training_eligibility.retryable is True
+    assert sample.attempts_used == 3
+    assert len(sample.attempt_history) == 2
+    assert sample.advantage is None
+    assert report.eligible_count == 0
+    assert report.contaminated_if_unfiltered_count == 1
+
+    # Mixed group: rollout 0 suffers permanent server outage, rollout 1 succeeds cleanly.
+    class _MixedOutageModel:
+        def __init__(self) -> None:
+            self._sessions = 0
+
+        def new_episode(self):
+            idx = self._sessions
+            self._sessions += 1
+            # Rollout 0 runs attempts 0 & 1 (first two sessions when max_concurrency=1), rollout 1 succeeds.
+            return _OutageOrSuccessSession(fail=idx < 2)
+
+    class _OutageOrSuccessSession:
+        def __init__(self, *, fail: bool) -> None:
+            self.fail = fail
+            self.step = 0
+
+        async def generate(self, history, tools):
+            if self.fail:
+                raise TimeoutError("offline")
+            self.step += 1
+            if self.step == 1:
+                return ModelDecision("m1", (
+                    ToolCall("t1", "execute_sql", json.dumps({"sql": "UPDATE accounts SET balance = balance - 150 WHERE name = 'alice'"})),
+                    ToolCall("t2", "execute_sql", json.dumps({"sql": "UPDATE accounts SET balance = balance + 150 WHERE name = 'bob'"})),
+                    ToolCall("t3", "execute_sql", json.dumps({"sql": "INSERT INTO transfers (from_acct, to_acct, amount) VALUES ('alice', 'bob', 150)"})),
+                ))
+            return ModelDecision("m2", final_text="Transfer complete.")
+
+    mixed_collector = RolloutCollector(SQLiteEnvironment(), SQLiteVerifier(), max_concurrency=1)
+    mixed = asyncio.run(mixed_collector.collect([sqlite_ledger_task()], _MixedOutageModel(), group_size=2, max_retries=1))
+    by_idx = {s.group_index: s for s in mixed.samples}
+    assert by_idx[0].training_eligibility.eligible is False
+    assert by_idx[0].advantage is None
+    assert by_idx[0].attempts_used == 2
+    assert by_idx[1].training_eligibility.eligible is True
+    assert by_idx[1].reward == 1.0
+    # Rollout 1 is the sole eligible sample in the group -> advantage is 0.0, NOT polluted to +1.0!
+    assert by_idx[1].advantage == 0.0
+    assert mixed.groups[0].mean_reward == 1.0
+    assert mixed.groups[0].std_reward == 0.0
+    assert mixed.groups[0].contaminated_if_unfiltered_count == 1
+
+
+def test_p63_physical_inflight_concurrency_bounded_and_drained_under_timeouts():
+    """Timeouts must never fan out physical HTTP threads beyond max_inflight_requests or leak on exit."""
+    import time
+
+    lock = threading.Lock()
+    active_threads = 0
+    peak_threads = 0
+    observed_timeouts: list[float] = []
+
+    def slow_transport(url, headers, payload, timeout_s):
+        nonlocal active_threads, peak_threads
+        with lock:
+            active_threads += 1
+            peak_threads = max(peak_threads, active_threads)
+            observed_timeouts.append(timeout_s)
+        try:
+            time.sleep(0.25)
+            return {
+                "id": "slow-1",
+                "model": "mock-qwen",
+                "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": "late"}}],
+            }
+        finally:
+            with lock:
+                active_threads -= 1
+
+    model = OpenAICompatibleModel("mock-qwen", timeout_s=30.0, transport=slow_transport)
+    collector = RolloutCollector(
+        SQLiteEnvironment(),
+        SQLiteVerifier(),
+        max_concurrency=1,
+        max_inflight_requests=1,
+        model_timeout_s=0.04,
+    )
+    report = asyncio.run(collector.collect([sqlite_ledger_task()], model, group_size=4, max_retries=2))
+
+    # Collector drains physical threads on exit and never exceeded 1 physical in-flight request.
+    assert peak_threads <= 1
+    assert active_threads == 0
+    assert report.inflight_metrics is not None
+    assert report.inflight_metrics.peak_inflight <= 1
+    assert report.inflight_metrics.active_inflight == 0
+    assert observed_timeouts and all(math.isclose(t, 0.04, abs_tol=1e-6) for t in observed_timeouts)
+    assert report.eligible_count == 0
+    assert all(s.training_eligibility.eligible is False for s in report.samples)
+    assert all(s.advantage is None for s in report.samples)
+    assert all(s.attempts_used == 3 for s in report.samples)
+
+
+def test_p64_p65_unified_audit_and_full_metadata_logprobs_export(tmp_path):
+    """Real OpenAI-compatible rollouts preserve logprobs, usage, attempt_history, and pass offline audit."""
+    from nano_gym.api import capture_model
+    from nano_gym.audit import audit_episode
+    from nano_gym.storage import read_jsonl
+
+    call_counter = 0
+
+    def flaky_then_valid_transport(url, headers, payload, timeout_s):
+        nonlocal call_counter
+        call_counter += 1
+        if call_counter == 1:
+            raise TimeoutError("transient outage on attempt 0")
+        has_tool_reply = any(m.get("role") == "tool" for m in payload["messages"])
+        if not has_tool_reply:
+            return {
+                "id": f"chatcmpl-{call_counter}",
+                "model": "mock-qwen-1.5b",
+                "usage": {"prompt_tokens": 50, "completion_tokens": 22, "total_tokens": 72},
+                "choices": [{
+                    "index": 0,
+                    "finish_reason": "tool_calls",
+                    "logprobs": {"content": [{"token": "UPDATE", "logprob": -0.02}]},
+                    "message": {
+                        "role": "assistant",
+                        "content": None,
+                        "tool_calls": [
+                            {"id": "tc1", "type": "function", "function": {"name": "execute_sql", "arguments": json.dumps({"sql": "UPDATE accounts SET balance = balance - 150 WHERE name = 'alice'"})}},
+                            {"id": "tc2", "type": "function", "function": {"name": "execute_sql", "arguments": json.dumps({"sql": "UPDATE accounts SET balance = balance + 150 WHERE name = 'bob'"})}},
+                            {"id": "tc3", "type": "function", "function": {"name": "execute_sql", "arguments": json.dumps({"sql": "INSERT INTO transfers (from_acct, to_acct, amount) VALUES ('alice', 'bob', 150)"})}},
+                        ],
+                    },
+                }],
+            }
+        return {
+            "id": f"chatcmpl-{call_counter}",
+            "model": "mock-qwen-1.5b",
+            "usage": {"prompt_tokens": 110, "completion_tokens": 7, "total_tokens": 117},
+            "choices": [{
+                "index": 0,
+                "finish_reason": "stop",
+                "logprobs": {"content": [{"token": "Done", "logprob": -0.01}]},
+                "message": {"role": "assistant", "content": "Done"},
+            }],
+        }
+
+    model = OpenAICompatibleModel("mock-qwen-1.5b", request_logprobs=True, transport=flaky_then_valid_transport)
+    collector = RolloutCollector(SQLiteEnvironment(), SQLiteVerifier(), max_concurrency=1)
+    report = asyncio.run(collector.collect([sqlite_ledger_task()], model, group_size=1, max_retries=2))
+
+    sample = report.samples[0]
+    assert sample.attempts_used == 2
+    assert sample.training_eligibility.eligible is True
+    assert sample.reward == 1.0
+    assert len(sample.call_metadata) == 2
+
+    rl_path = report.write_rl_jsonl(tmp_path / "rollouts.jsonl")
+    rl_row = json.loads(rl_path.read_text(encoding="utf-8").splitlines()[0])
+    assert rl_row["schema_version"] == "nano-gym.rollout-export/2"
+    assert rl_row["training_eligibility"]["eligible"] is True
+    assert rl_row["group_key"]["taskset"] == "ledger"
+    assert len(rl_row["call_metadata"]) == 2
+    assert rl_row["call_metadata"][0]["total_tokens"] == 72
+    assert rl_row["call_metadata"][0]["logprobs"]["content"][0]["logprob"] == -0.02
+    assert len(rl_row["attempt_history"]) == 1
+    assert rl_row["attempt_history"][0]["training_eligibility"]["retryable"] is True
+    assert rl_row["authority_snapshot"]["state_type"] == "sqlite_world/1"
+
+    audit_path = report.write_audit_jsonl(tmp_path / "audit.jsonl")
+    episodes = read_jsonl(audit_path)
+    assert len(episodes) == 1
+    audit_report = asyncio.run(audit_episode(episodes[0]))
+    assert audit_report["status"] == "passed"
+    assert audit_report["checks"]["script_output_binding"] == "not_applicable"
+    assert audit_report["score"]["status"] == "matched"
+    assert audit_report["score"]["recomputed"]["reward"] == 1.0
+
+    # Direct capture_model facade also passes offline audit.
+    direct = asyncio.run(capture_model(sqlite_ledger_task(), model, SQLiteEnvironment(), SQLiteVerifier()))
+    direct_audit = asyncio.run(audit_episode(direct))
+    assert direct_audit["status"] == "passed"
+    assert direct_audit["score"]["status"] == "matched"
+
+
